@@ -4,11 +4,11 @@ Markdown tickets in `.issues/` and a local kanban board that starts Claude Code 
 
 ## Install
 
-Requires Node.js 24 or later as `node` on your PATH.
+Requires Node.js 24 or later. The plugin finds it on your PATH or in nvm, volta, fnm, mise, asdf or Homebrew.
 
 ```sh
-claude plugin marketplace add <path or git URL of the MDTicket repo>
-claude plugin install mdticket@mdticket-v2
+claude plugin marketplace add luizlahr/MDTicket
+claude plugin install mdticket@mdticket
 ```
 
 ## Set up a project

@@ -1,5 +1,5 @@
 {
-  "name": "mdticket-v2",
+  "name": "mdticket",
   "description": "MDTicket: markdown tickets and a kanban board that runs Claude Code on them",
   "owner": {
     "name": "Luiz Lahr"
