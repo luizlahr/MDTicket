@@ -54,6 +54,10 @@ export interface CreateTicketRequest {
   readonly labels?: readonly string[];
 }
 
+export interface CreatedTicketDto {
+  readonly id: TicketId;
+}
+
 export type TicketPatch = Omit<MetaPatch, "phase">;
 
 export interface UpdateTicketRequest {
