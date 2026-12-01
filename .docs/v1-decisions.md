@@ -134,3 +134,29 @@ Agents may `git add` and `git commit` in their worktree (pre-approved); they nev
 ### Queued status
 
 The runner's queue (triggered tickets waiting for a slot under `max_parallel`) is part of the board snapshot. A queued ticket shows a hollow blue ring and `queued · 2nd in line`.
+
+## Checks gate
+
+Settled on 2026-12-01. Nothing merges, and no pull request opens, until the project's own checks pass.
+
+### The script
+
+`.issues/checks.sh` is a plain shell script owned by the user: lint, typecheck, tests, build, anything. Exit 0 passes; any other exit fails. Setup writes a first version from the project's scripts (`package.json`, `Makefile`, `justfile`, `pyproject.toml`), with a header comment telling the user to edit it. The runner runs it with `sh .issues/checks.sh` from the ticket's worktree root, so it needs no executable bit, with `MDTICKET_TICKET` (the id) and `MDTICKET_BASE` (the base branch) in the environment. `config.yaml` gets `checks_timeout_minutes` (default 15); a timeout fails the checks. A project without the file skips the gate, and delivery records a note saying so.
+
+### Where it runs
+
+In delivery, before the pull request opens, for every risk level:
+
+1. Sync: `git fetch origin <base>` and merge `origin/<base>` into the ticket branch in its worktree, so checks test what will merge. A conflict aborts the merge and counts as a failed check whose output lists the conflicting files.
+2. Run `checks.sh`. The full output goes to `.issues/.jobs/<ID>.checks.log`.
+3. Pass: event `{"type":"checks","status":"success"}`, then open the pull request and route by risk as before.
+
+### Rework on failure
+
+Event `{"type":"checks","status":"failed","note":"<first line>"}`. When the ticket has rounds left (`max_rounds`), the runner records `round_started` and resumes the same Claude session (`claude --resume`) with a prompt carrying the last 80 lines of output and the log path: fix it, commit, finish again. The next success goes through delivery again. Out of rounds, the run finishes `failed` with the checks note and the ticket stays in its column, red.
+
+The agent's prompt also tells it to run `.issues/checks.sh` itself before finishing, as a shortcut. The runner's run is the gate.
+
+### Display
+
+The checks result is a badge named `checks` in its round's row on the card, next to the reviews, and in the panel's review history with its note.
