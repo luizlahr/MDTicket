@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import YAML from "yaml";
-import { loadConfig, parseConfig, runSettings, stringifyConfig } from "./config.ts";
+import { lastAgentColumn, loadConfig, parseConfig, runSettings, stringifyConfig } from "./config.ts";
 import type { IssuesRoot, PhaseName } from "./types.ts";
 
 const valid = {
@@ -18,10 +18,87 @@ const valid = {
   ],
 };
 
-const defaults = { max_parallel: 2, permission_mode: "acceptEdits" };
+const NEED_HUMAN_COLUMN = { name: "need-human", description: "Waiting for a human decision; its pull request stays open" };
+const defaults = { reviews: [{ name: "code" }], max_rounds: 3, max_parallel: 2, permission_mode: "acceptEdits" };
+const parsed = {
+  ...valid,
+  columns: [valid.columns[0], valid.columns[1], NEED_HUMAN_COLUMN, valid.columns[2]],
+  ...defaults,
+};
 
 test("parses a single-flow config and fills the runner defaults", () => {
-  assert.deepEqual(parseConfig(valid), { ...valid, ...defaults });
+  assert.deepEqual(parseConfig(valid), parsed);
+});
+
+test("every board ends with need-human then done, whether or not the config lists them", () => {
+  const names = (columns: unknown[]) => parseConfig({ ...valid, columns }).columns.map((column) => column.name);
+
+  assert.deepEqual(names([{ name: "todo", description: "" }]), ["todo", "need-human", "done"]);
+  assert.deepEqual(names([{ name: "todo", description: "" }, { name: "done", description: "Shipped" }]), [
+    "todo",
+    "need-human",
+    "done",
+  ]);
+  assert.deepEqual(
+    names([
+      { name: "todo", description: "" },
+      { name: "need-human", description: "Mine" },
+      { name: "done", description: "" },
+    ]),
+    ["todo", "need-human", "done"],
+  );
+});
+
+test("a listed tail column keeps its own description and nothing else moves", () => {
+  const config = parseConfig({
+    ...valid,
+    columns: [
+      { name: "todo", description: "Ready" },
+      { name: "need-human", description: "Needs me" },
+      { name: "done", description: "Merged" },
+    ],
+  });
+
+  assert.deepEqual(config.columns.map((column) => column.description), ["Ready", "Needs me", "Merged"]);
+});
+
+test("a fixed column listed anywhere but last is an error", () => {
+  for (const columns of [
+    [{ name: "done", description: "" }, { name: "todo", description: "" }, { name: "review", description: "" }],
+    [{ name: "need-human", description: "" }, { name: "todo", description: "" }, { name: "done", description: "" }],
+  ]) {
+    assert.throws(() => parseConfig({ ...valid, intake: "todo", columns }), (error: unknown) => {
+      assert.ok(error instanceof Error && "code" in error && error.code === "invalid_config");
+      assert.match(error.message, /is fixed and belongs last/);
+      return true;
+    });
+  }
+});
+
+test("reviews and max_rounds default to one code review over three rounds", () => {
+  const config = parseConfig({
+    ...valid,
+    reviews: [{ name: "security", instructions: "Look for auth holes" }, { name: "api" }],
+    max_rounds: 2,
+  });
+
+  assert.deepEqual(config.reviews, [{ name: "security", instructions: "Look for auth holes" }, { name: "api" }]);
+  assert.equal(config.max_rounds, 2);
+  assert.deepEqual(parseConfig(valid).reviews, [{ name: "code" }]);
+  assert.equal(parseConfig(valid).max_rounds, 3);
+  assert.deepEqual(parseConfig({ ...valid, reviews: [] }).reviews, []);
+});
+
+test("rejects reviews and rounds the runner could not use", () => {
+  for (const input of [
+    { reviews: "code" },
+    { reviews: [{ instructions: "no name" }] },
+    { reviews: [{ name: "code" }, { name: "code" }] },
+    { max_rounds: 0 },
+    { max_rounds: 2.5 },
+  ]) {
+    assert.throws(() => parseConfig({ ...valid, ...input }), { code: "invalid_config" }, JSON.stringify(input));
+  }
 });
 
 test("run settings come from the column, then the top level", () => {
@@ -61,6 +138,22 @@ test("rejects run settings claude would not accept", () => {
   for (const input of bad) {
     assert.throws(() => parseConfig({ ...valid, ...input }), { code: "invalid_config" }, JSON.stringify(input));
   }
+});
+
+test("the last agent column is the intake in single flow and the last column with a skill per phase", () => {
+  assert.equal(lastAgentColumn(parseConfig(valid)), "todo");
+  const perPhase = parseConfig({
+    ...valid,
+    flow: { mode: "per_phase" },
+    columns: [
+      { name: "backlog", description: "" },
+      { name: "todo", description: "", skill: "/plan" },
+      { name: "build", description: "", skill: "/build" },
+      { name: "review", description: "" },
+    ],
+  });
+  assert.equal(lastAgentColumn(perPhase), "build");
+  assert.equal(lastAgentColumn(parseConfig({ ...valid, flow: { mode: "per_phase" }, columns: [{ name: "todo", description: "" }] })), undefined);
 });
 
 test("per_phase flow needs no command", () => {
@@ -105,7 +198,7 @@ test("stringified config loads back unchanged", async () => {
   const config = parseConfig(valid);
   await writeFile(join(root, "config.yaml"), stringifyConfig(config));
   assert.deepEqual(await loadConfig(root as IssuesRoot), config);
-  assert.deepEqual(YAML.parse(stringifyConfig(config)), { ...valid, ...defaults });
+  assert.deepEqual(YAML.parse(stringifyConfig(config)), parsed);
 });
 
 test("a YAML syntax error is an invalid_config error", async () => {

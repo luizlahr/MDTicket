@@ -12,17 +12,38 @@ import {
   oneOf,
   type Fields,
 } from "./parse.ts";
-import type { Cost, IssuesRoot, JobEvent, JobEventType, JobState, Review, ReviewStatus, RunStatus, TicketId } from "./types.ts";
+import type {
+  Cost,
+  IssuesRoot,
+  JobEvent,
+  JobEventType,
+  JobState,
+  PullRequest,
+  Review,
+  ReviewStatus,
+  Risk,
+  RiskLevel,
+  RunStatus,
+  TicketId,
+} from "./types.ts";
 
 type EventOf<K extends JobEventType> = Extract<JobEvent, { readonly type: K }>;
 type WithOptionalT<E> = E extends unknown ? Omit<E, "t"> & { readonly t?: string } : never;
 export type JobEventInput = WithOptionalT<JobEvent>;
 
+export const RISK_LEVELS = ["low", "medium", "high", "extreme"] as const satisfies readonly RiskLevel[];
+export const UNRATED_RISK: RiskLevel = "high";
+
 const isReviewStatus = oneOf(["pending", "running", "failed", "success"] as const satisfies readonly ReviewStatus[]);
 const isFinishStatus = oneOf(["success", "failed"]);
+export const isRiskLevel = oneOf(RISK_LEVELS);
 
 function isAmount(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isPrNumber(value: unknown): value is number {
+  return Number.isInteger(value) && typeof value === "number" && value > 0;
 }
 
 function isCostByModel(value: unknown): value is Record<string, number> {
@@ -77,6 +98,19 @@ const builders: { readonly [K in JobEventType]: (t: string, f: Fields) => EventO
       ...(models === undefined ? {} : { models }),
     };
   },
+  rated: (t, f) => {
+    const risk = f.required("risk", isRiskLevel, RISK_LEVELS.join(" | "));
+    const note = f.optional("note", isNonEmptyString, "why it is rated that way");
+    if (risk === undefined) return undefined;
+    return { type: "rated", t, risk, ...(note === undefined ? {} : { note }) };
+  },
+  pr_opened: (t, f) => {
+    const url = f.required("url", isNonEmptyString, "the pull request url");
+    const number = f.required("number", isPrNumber, "the pull request number");
+    if (url === undefined || number === undefined) return undefined;
+    return { type: "pr_opened", t, url, number };
+  },
+  merged: (t) => ({ type: "merged", t }),
   round_started: (t) => ({ type: "round_started", t }),
   review_set: (t, f) => {
     const reviews = f.required("reviews", isNonEmptyStringArray, "a list of review names");
@@ -191,6 +225,8 @@ interface Fold {
   readonly worktree: string | undefined;
   readonly flow: string | undefined;
   readonly model: string | undefined;
+  readonly risk: Risk | undefined;
+  readonly pr: PullRequest | undefined;
   readonly cost: Cost;
   readonly reviews: ReadonlyMap<number, readonly Review[]>;
 }
@@ -233,6 +269,12 @@ function step(state: Fold, event: JobEvent): Fold {
       return { ...state, session: event.session };
     case "usage":
       return { ...state, model: event.model ?? state.model, cost: addUsage(state.cost, state.round, event) };
+    case "rated":
+      return { ...state, risk: { level: event.risk, ...(event.note === undefined ? {} : { note: event.note }) } };
+    case "pr_opened":
+      return { ...state, pr: { url: event.url, number: event.number, merged: false } };
+    case "merged":
+      return { ...state, pr: state.pr === undefined ? undefined : { ...state.pr, merged: true } };
     case "round_started":
       return { ...state, phase: { status: "working" }, round: state.round + 1 };
     case "flagged":
@@ -271,12 +313,14 @@ const initial: Fold = {
   worktree: undefined,
   flow: undefined,
   model: undefined,
+  risk: undefined,
+  pr: undefined,
   cost: { total: 0, byRound: new Map(), byModel: new Map() },
   reviews: new Map(),
 };
 
 export function fold(events: readonly JobEvent[]): JobState {
-  const { phase, round, session, worktree, flow, model, cost, reviews } = events.reduce(step, initial);
+  const { phase, round, session, worktree, flow, model, risk, pr, cost, reviews } = events.reduce(step, initial);
   return {
     status: phase.status,
     round,
@@ -287,5 +331,7 @@ export function fold(events: readonly JobEvent[]): JobState {
     ...(worktree === undefined ? {} : { worktree }),
     ...(flow === undefined ? {} : { flow }),
     ...(model === undefined ? {} : { model }),
+    ...(risk === undefined ? {} : { risk }),
+    ...(pr === undefined ? {} : { pr }),
   };
 }

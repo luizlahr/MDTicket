@@ -28,7 +28,7 @@ test("validate reports a broken template, unreadable tickets, unknown phases and
   assert.equal(problems.length, 4, problems.join("\n"));
   assert.match(problems[0] ?? "", /TEMPLATE\.md: kind must be/);
   assert.match(problems[1] ?? "", /MDT-3\.md: title is required/);
-  assert.match(problems[2] ?? "", /MDT-1\.md: "doing" is not a column \(columns: backlog, todo, review, done\)/);
+  assert.match(problems[2] ?? "", /MDT-1\.md: "doing" is not a column \(columns: backlog, todo, review, need-human, done\)/);
   assert.match(problems[3] ?? "", /MDT-2\.md: refers to tickets that do not exist: MDT-9/);
 });
 

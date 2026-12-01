@@ -25,11 +25,18 @@ export interface Column extends RunSettings {
   readonly context?: string;
 }
 
+export interface ReviewSpec {
+  readonly name: string;
+  readonly instructions?: string;
+}
+
 export interface Config extends RunSettings {
   readonly prefix: string;
   readonly intake: PhaseName;
   readonly flow: Flow;
   readonly columns: readonly [Column, ...Column[]];
+  readonly reviews: readonly ReviewSpec[];
+  readonly max_rounds: number;
   readonly max_parallel: number;
   readonly permission_mode: PermissionMode;
   readonly allowed_tools?: readonly string[];
@@ -70,6 +77,18 @@ export interface TicketFile extends Ticket {
 
 export type RunStatus = "idle" | "working" | "waiting" | "failed" | "success";
 export type ReviewStatus = "pending" | "running" | "failed" | "success";
+export type RiskLevel = "low" | "medium" | "high" | "extreme";
+
+export interface Risk {
+  readonly level: RiskLevel;
+  readonly note?: string;
+}
+
+export interface PullRequest {
+  readonly url: string;
+  readonly number: number;
+  readonly merged: boolean;
+}
 
 export type JobEvent =
   | {
@@ -93,6 +112,9 @@ export type JobEvent =
       readonly duration_ms?: number;
       readonly models?: Readonly<Record<string, number>>;
     }
+  | { readonly type: "rated"; readonly t: string; readonly risk: RiskLevel; readonly note?: string }
+  | { readonly type: "pr_opened"; readonly t: string; readonly url: string; readonly number: number }
+  | { readonly type: "merged"; readonly t: string }
   | { readonly type: "round_started"; readonly t: string }
   | { readonly type: "review_set"; readonly t: string; readonly reviews: readonly string[] }
   | { readonly type: "review_result"; readonly t: string; readonly review: string; readonly status: ReviewStatus; readonly note?: string }
@@ -122,6 +144,8 @@ export interface JobState {
   readonly worktree?: string;
   readonly flow?: string;
   readonly model?: string;
+  readonly risk?: Risk;
+  readonly pr?: PullRequest;
   readonly cost: Cost;
   readonly reviewsByRound: ReadonlyMap<number, readonly Review[]>;
   readonly events: readonly JobEvent[];

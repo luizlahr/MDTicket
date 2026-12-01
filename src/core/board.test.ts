@@ -96,22 +96,35 @@ test("advance moves to the next column and stops at the last", async () => {
 test("recordEvent advances a ticket whose run finished with success, and only then", async () => {
   const { root } = await tempProject();
   await createTicket(root, { title: "x" });
-  await moveTicket(root, MDT1, "todo");
   await recordEvent(root, MDT1, { type: "run_started", flow: "/poteto-mode" });
 
   const failed = await recordEvent(root, MDT1, { type: "run_finished", status: "failed" });
   assert.equal(failed.job.status, "failed");
   assert.equal(failed.moved, undefined);
-  assert.equal((await readTicket(root, MDT1)).meta.phase, "todo");
+  assert.equal((await readTicket(root, MDT1)).meta.phase, "backlog");
 
   await recordEvent(root, MDT1, { type: "round_started" });
   const succeeded = await recordEvent(root, MDT1, { type: "run_finished", status: "success" });
   assert.equal(succeeded.job.status, "success");
   assert.equal(succeeded.job.round, 2);
-  assert.equal(succeeded.moved?.meta.phase, "review");
-  assert.equal((await readTicket(root, MDT1)).meta.phase, "review");
+  assert.equal(succeeded.moved?.meta.phase, "todo");
+  assert.equal((await readTicket(root, MDT1)).meta.phase, "todo");
   const last = succeeded.job.events.at(-1);
-  assert.deepEqual(last, { type: "moved", from: "todo", to: "review", by: "auto-advance", t: last?.t });
+  assert.deepEqual(last, { type: "moved", from: "backlog", to: "todo", by: "auto-advance", t: last?.t });
+});
+
+test("a run that succeeds in the last agent column waits for delivery instead of advancing", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "x" });
+  await moveTicket(root, MDT1, "todo");
+  await recordEvent(root, MDT1, { type: "run_started", flow: "/poteto-mode" });
+
+  const succeeded = await recordEvent(root, MDT1, { type: "run_finished", status: "success" });
+
+  assert.equal(succeeded.job.status, "success");
+  assert.equal(succeeded.moved, undefined);
+  assert.equal((await readTicket(root, MDT1)).meta.phase, "todo");
+  assert.deepEqual(succeeded.job.events.map((e) => e.type), ["moved", "run_started", "run_finished"]);
 });
 
 test("recordEvent refuses a ticket that does not exist and writes no job log", async () => {

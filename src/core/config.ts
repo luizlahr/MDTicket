@@ -12,13 +12,24 @@ import {
   oneOf,
   type Fields,
 } from "./parse.ts";
-import type { Column, Config, Effort, Flow, IssuesRoot, PermissionMode, PhaseName, RunSettings } from "./types.ts";
+import type { Column, Config, Effort, Flow, IssuesRoot, PermissionMode, PhaseName, ReviewSpec, RunSettings } from "./types.ts";
 
 const PREFIX = /^[A-Za-z][A-Za-z0-9]*$/;
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const satisfies readonly Effort[];
 const PERMISSION_MODES = ["manual", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "auto"] as const satisfies readonly PermissionMode[];
 const DEFAULT_MAX_PARALLEL = 2;
+const DEFAULT_MAX_ROUNDS = 3;
 const DEFAULT_PERMISSION_MODE: PermissionMode = "acceptEdits";
+const DEFAULT_REVIEWS: readonly ReviewSpec[] = [{ name: "code" }];
+
+/** The two columns every board ends with. Users cannot remove or reorder them. */
+export const NEED_HUMAN = "need-human" as PhaseName;
+export const DONE = "done" as PhaseName;
+
+const TAIL: readonly Column[] = [
+  { name: NEED_HUMAN, description: "Waiting for a human decision; its pull request stays open" },
+  { name: DONE, description: "Accepted" },
+];
 
 const isEffort = oneOf(EFFORTS);
 const isPermissionMode = oneOf(PERMISSION_MODES);
@@ -92,6 +103,46 @@ function parseColumns(input: unknown, problems: string[]): Column[] {
   return columns;
 }
 
+/** Keeps the user's columns, then the fixed tail, taking each tail column's description from the list when it is there. */
+function withTailColumns(columns: readonly Column[], problems: string[]): Column[] {
+  const own = columns.filter((column, i) => {
+    if (!TAIL.some((tail) => tail.name === column.name)) return true;
+    if (i < columns.length - TAIL.length) {
+      problems.push(`column "${column.name}" is fixed and belongs last; list it as one of the last two columns or leave it out`);
+    }
+    return false;
+  });
+  return [...own, ...TAIL.map((tail) => columns.find((column) => column.name === tail.name) ?? tail)];
+}
+
+function parseReviews(input: unknown, problems: string[]): readonly ReviewSpec[] | undefined {
+  if (input === undefined || input === null) return undefined;
+  if (!Array.isArray(input)) {
+    problems.push("reviews must be a list of mappings with a name and optional instructions");
+    return undefined;
+  }
+  const reviews: ReviewSpec[] = [];
+  input.forEach((raw, i) => {
+    if (!isRecord(raw)) {
+      problems.push(`reviews[${i}] must be a mapping`);
+      return;
+    }
+    const f = fields(raw, problems, `reviews[${i}].`);
+    const name = f.required("name", isNonEmptyString, "a review name like code or security");
+    const instructions = f.optional("instructions", isNonEmptyString, "a string");
+    if (name === undefined) return;
+    if (reviews.some((review) => review.name === name)) problems.push(`review "${name}" is listed twice`);
+    reviews.push({ name, ...(instructions === undefined ? {} : { instructions }) });
+  });
+  return reviews;
+}
+
+/** The column whose successful run the runner delivers as a pull request. */
+export function lastAgentColumn(config: Config): PhaseName | undefined {
+  if (config.flow.mode === "single") return config.intake;
+  return config.columns.findLast((column) => column.skill !== undefined)?.name;
+}
+
 function parseFlow(input: unknown, problems: string[]): Flow | undefined {
   if (!isRecord(input)) {
     problems.push("flow must be a mapping with mode single or per_phase");
@@ -115,7 +166,7 @@ export function parseConfig(input: unknown): Config {
   const problems: string[] = [];
   const f = fields(input, problems);
   const prefix = f.required("prefix", isPrefix, "letters and digits starting with a letter, like MDT");
-  const columns = parseColumns(input["columns"], problems);
+  const columns = withTailColumns(parseColumns(input["columns"], problems), problems);
   const intakeName = f.required("intake", isPhaseName, "a column name");
   const intake = columns.find((c) => c.name === intakeName)?.name;
   if (intakeName !== undefined && columns.length > 0 && intake === undefined) {
@@ -123,6 +174,8 @@ export function parseConfig(input: unknown): Config {
   }
   const flow = parseFlow(input["flow"], problems);
   const settings = parseRunSettings(f);
+  const reviews = parseReviews(input["reviews"], problems) ?? DEFAULT_REVIEWS;
+  const max_rounds = f.optional("max_rounds", isPositiveInteger, "a whole number above 0") ?? DEFAULT_MAX_ROUNDS;
   const max_parallel = f.optional("max_parallel", isPositiveInteger, "a whole number above 0") ?? DEFAULT_MAX_PARALLEL;
   const permission_mode = f.optional("permission_mode", isPermissionMode, PERMISSION_MODES.join(" | ")) ?? DEFAULT_PERMISSION_MODE;
   const allowed_tools = f.optional("allowed_tools", isNonEmptyStringArray, "a list of tool rules like Bash(npm test:*)");
@@ -135,6 +188,8 @@ export function parseConfig(input: unknown): Config {
     flow,
     intake,
     columns: [first, ...rest],
+    reviews,
+    max_rounds,
     ...settings,
     max_parallel,
     permission_mode,

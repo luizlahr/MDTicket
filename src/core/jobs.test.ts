@@ -172,6 +172,29 @@ test("fold: reviews are tracked per round and earlier rounds are kept", () => {
   );
 });
 
+test("fold: the risk is the latest rating, and an unrated ticket has none", () => {
+  assert.equal(fold([start()]).risk, undefined);
+  assert.deepEqual(fold([start(), ev("rated", { risk: "low", note: "one file" })]).risk, { level: "low", note: "one file" });
+  assert.deepEqual(fold([start(), ev("rated", { risk: "low" }), ev("rated", { risk: "extreme", note: "drops a table" })]).risk, {
+    level: "extreme",
+    note: "drops a table",
+  });
+  assert.throws(() => ev("rated", { risk: "spicy" }), { code: "invalid_event" });
+  assert.throws(() => ev("rated"), { code: "invalid_event" });
+});
+
+test("fold: a pull request is open until it merges", () => {
+  const opened = [start(), ev("run_finished", { status: "success" }), ev("pr_opened", { url: "https://github.com/o/r/pull/7", number: 7 })];
+
+  assert.equal(fold([start()]).pr, undefined);
+  assert.deepEqual(fold(opened).pr, { url: "https://github.com/o/r/pull/7", number: 7, merged: false });
+  assert.deepEqual(fold([...opened, ev("merged")]).pr, { url: "https://github.com/o/r/pull/7", number: 7, merged: true });
+  assert.equal(fold([start(), ev("merged")]).pr, undefined);
+  assert.equal(fold([...opened, ev("merged")]).status, "success");
+  assert.throws(() => ev("pr_opened", { url: "https://github.com/o/r/pull/7" }), { code: "invalid_event" });
+  assert.throws(() => ev("pr_opened", { url: "https://github.com/o/r/pull/7", number: 0 }), { code: "invalid_event" });
+});
+
 test("fold: usage sums cost per ticket, per round and per model, and keeps the last model", () => {
   const state = fold([
     start({ model: "opus" }),

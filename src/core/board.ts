@@ -1,4 +1,4 @@
-import { loadConfig } from "./config.ts";
+import { lastAgentColumn, loadConfig } from "./config.ts";
 import { appendEvent, fold, readEvents, type JobEventInput } from "./jobs.ts";
 import { MdtError } from "./parse.ts";
 import { listTicketIds, readTicket, requireTicket, updateTicket } from "./ticket.ts";
@@ -69,10 +69,19 @@ export interface Recorded {
   readonly moved?: TicketFile;
 }
 
+/**
+ * A run that succeeds hands the ticket to the next column, except in the last agent column:
+ * there the runner delivers the work as a pull request and moves the ticket itself.
+ */
+async function advanceAfterRun(root: IssuesRoot, id: TicketId): Promise<TicketFile | undefined> {
+  const [config, ticket] = await Promise.all([loadConfig(root), readTicket(root, id)]);
+  return ticket.meta.phase === lastAgentColumn(config) ? undefined : advance(root, id);
+}
+
 export async function recordEvent(root: IssuesRoot, id: TicketId, input: JobEventInput): Promise<Recorded> {
   await requireTicket(root, id);
   const event = await appendEvent(root, id, input);
-  const moved = event.type === "run_finished" && event.status === "success" ? await advance(root, id) : undefined;
+  const moved = event.type === "run_finished" && event.status === "success" ? await advanceAfterRun(root, id) : undefined;
   const job = fold(await readEvents(root, id));
   return moved === undefined ? { job } : { job, moved };
 }
