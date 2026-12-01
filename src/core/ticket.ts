@@ -3,6 +3,7 @@ import { access, link, mkdir, open, readFile, readdir, rename, stat, unlink, wri
 import { basename, dirname, join } from "node:path";
 import YAML, { isScalar, type Document } from "yaml";
 import { isPhaseName, loadConfig } from "./config.ts";
+import { replaceSections } from "./sections.ts";
 import { MdtError, fields, isErrnoCode, isFiniteNumber, isNonEmptyString, isRecord, isNonEmptyStringArray, isTimestamp, oneOf } from "./parse.ts";
 import type { IssuesRoot, MetaPatch, Ticket, TicketFile, TicketId, TicketKind, TicketMeta, TicketMode } from "./types.ts";
 
@@ -216,7 +217,11 @@ export async function nextId(root: IssuesRoot): Promise<TicketId> {
   return makeId(prefix, await nextNumber(root, prefix));
 }
 
-export async function createTicket(root: IssuesRoot, input: NewTicket): Promise<TicketFile> {
+export async function createTicket(
+  root: IssuesRoot,
+  input: NewTicket,
+  sections: Readonly<Record<string, string>> = {},
+): Promise<TicketFile> {
   const config = await loadConfig(root);
   const templatePath = join(root, "TEMPLATE.md");
   let template: string;
@@ -228,12 +233,13 @@ export async function createTicket(root: IssuesRoot, input: NewTicket): Promise<
     }
     throw error;
   }
+  const body = replaceSections(split(template, templatePath).body, sections);
   await mkdir(join(root, "tickets"), { recursive: true });
   const created = new Date().toISOString();
   for (let n = await nextNumber(root, config.prefix); ; n += 1) {
     const id = makeId(config.prefix, n);
     const fill = { ...input, id, phase: config.columns[0].name, created, updated: created };
-    const { text, ticket } = rewrite(template, fill, templatePath);
+    const { text, ticket } = rewrite(template, fill, templatePath, body);
     const path = ticketPath(root, id);
     if (await writeExclusive(path, text)) return { ...ticket, path, mtimeMs: (await stat(path)).mtimeMs };
   }
@@ -262,4 +268,22 @@ export async function updateTicket(
   }
   await writeAtomic(path, text);
   return { ...ticket, path, mtimeMs: (await stat(path)).mtimeMs };
+}
+
+const SECTION_WRITE_ATTEMPTS = 3;
+
+export async function updateSections(
+  root: IssuesRoot,
+  id: TicketId,
+  texts: Readonly<Record<string, string>>,
+): Promise<TicketFile> {
+  for (let attempt = 1; ; attempt += 1) {
+    const ticket = await readTicket(root, id);
+    const body = replaceSections(ticket.body, texts);
+    try {
+      return await updateTicket(root, id, { body }, { expectedMtimeMs: ticket.mtimeMs });
+    } catch (error) {
+      if (!(error instanceof MdtError && error.code === "stale_write") || attempt === SECTION_WRITE_ATTEMPTS) throw error;
+    }
+  }
 }

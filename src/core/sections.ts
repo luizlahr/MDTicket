@@ -1,3 +1,5 @@
+import { MdtError } from "./parse.ts";
+
 export interface Section {
   readonly title: string;
   readonly headingLine: string;
@@ -73,4 +75,22 @@ export function withTexts(split: SplitBody, preamble: string, texts: readonly st
       return { ...s, lead, text, trail };
     }),
   };
+}
+
+function sameTitle(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+export function replaceSections(body: string, texts: Readonly<Record<string, string>>): string {
+  const split = splitSections(body);
+  const next = split.sections.map((s) => s.text);
+  for (const [title, text] of Object.entries(texts)) {
+    const index = split.sections.findIndex((s) => sameTitle(s.title, title));
+    if (index === -1) {
+      const titles = split.sections.map((s) => s.title).join(", ") || "none";
+      throw new MdtError("invalid_argument", `no section "${title}" (sections: ${titles})`);
+    }
+    next[index] = text.replace(/^(?:[ \t]*\r?\n)*/, "").trimEnd();
+  }
+  return joinSections(withTexts(split, split.preamble.text, next));
 }

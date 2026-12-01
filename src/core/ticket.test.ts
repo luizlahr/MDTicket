@@ -11,6 +11,7 @@ import {
   parseTicketId,
   readTicket,
   ticketPath,
+  updateSections,
   updateTicket,
 } from "./ticket.ts";
 
@@ -155,4 +156,25 @@ test("readTicket reports a missing ticket and an id that disagrees with its file
   await assert.rejects(readTicket(root, MDT1), { code: "ticket_not_found" });
   await writeFile(ticketPath(root, MDT1), handWritten.replace("id: MDT-1", "id: MDT-2"));
   await assert.rejects(readTicket(root, MDT1), { code: "invalid_ticket" });
+});
+
+test("createTicket fills named template sections and refuses unknown ones without writing", async () => {
+  const { root } = await tempProject();
+  const created = await createTicket(root, { title: "Fix login" }, { description: "Users get logged out.\n" });
+  assert.equal(created.body, "\n## Description\n\nUsers get logged out.\n\n## Notes\n");
+
+  await assert.rejects(createTicket(root, { title: "Other" }, { Goal: "x" }), /no section "Goal" \(sections: Description, Notes\)/);
+  assert.deepEqual(await listTicketIds(root), [MDT1]);
+});
+
+test("updateSections replaces one section and keeps every other body byte", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "Fix login" });
+  const body = "intro\n## Description\n\nold\n\n## Notes\n\n- keep\t\n";
+  await updateTicket(root, MDT1, { body });
+
+  const updated = await updateSections(root, MDT1, { Description: "\n\nnew\n\n" });
+  assert.equal(updated.body, "intro\n## Description\n\nnew\n\n## Notes\n\n- keep\t\n");
+  assert.equal((await readTicket(root, MDT1)).body, updated.body);
+  await assert.rejects(updateSections(root, MDT1, { Tests: "x" }), /no section "Tests" \(sections: Description, Notes\)/);
 });
