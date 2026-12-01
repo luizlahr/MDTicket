@@ -3,10 +3,11 @@ import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadBoard, moveTicket, recordEvent } from "../core/board.ts";
+import { loadBoard, moveTicket, recordEvent, stopRun } from "../core/board.ts";
 import { MdtError, fields, isErrnoCode, isFiniteNumber, isNonEmptyString, isNonEmptyStringArray, isRecord, isString } from "../core/parse.ts";
 import { createTicket, isTicketKind, parseTicketId, TICKET_KINDS, updateTicket, type NewTicket, type TicketUpdate } from "../core/ticket.ts";
-import type { IssuesRoot, TicketId } from "../core/types.ts";
+import type { Board, IssuesRoot, TicketId } from "../core/types.ts";
+import { startRunner, type Runner } from "../runner/runner.ts";
 import {
   toDto,
   type ApiErrorBody,
@@ -20,6 +21,7 @@ export interface ServerOptions {
   readonly root: IssuesRoot;
   readonly port: number;
   readonly staticDir?: string;
+  readonly runner?: boolean;
 }
 
 export interface RunningServer {
@@ -31,6 +33,7 @@ const HOST = "127.0.0.1";
 const WEB_DIST = fileURLToPath(new URL("../../web/dist/", import.meta.url));
 const CHANGE_DELAY_MS = 100;
 const BODY_LIMIT = 1_000_000;
+const NOT_BOARD_STATE = /^(?:\.worktrees(?:\/|$)|\.jobs\/(?:bin(?:\/|$)|[^/]+\.log$))/;
 
 const HTTP_STATUS: Record<ApiErrorCode, number> = {
   invalid_argument: 400,
@@ -165,7 +168,7 @@ interface Hub {
   close(): void;
 }
 
-function createHub(root: IssuesRoot): Hub {
+function createHub(root: IssuesRoot, onBoard?: (board: Board) => void): Hub {
   const clients = new Set<ServerResponse>();
   let queue = Promise.resolve();
   let lastBroadcast = "";
@@ -173,7 +176,9 @@ function createHub(root: IssuesRoot): Hub {
 
   const frame = async (): Promise<string> => {
     try {
-      return `data: ${JSON.stringify(toDto(await loadBoard(root)))}\n\n`;
+      const board = await loadBoard(root);
+      onBoard?.(board);
+      return `data: ${JSON.stringify(toDto(board))}\n\n`;
     } catch (error) {
       return `event: failure\ndata: ${JSON.stringify(errorBody(error))}\n\n`;
     }
@@ -184,15 +189,16 @@ function createHub(root: IssuesRoot): Hub {
   const broadcast = (): void => {
     timer = undefined;
     enqueue(async () => {
-      if (clients.size === 0) return;
+      if (clients.size === 0 && onBoard === undefined) return;
       const next = await frame();
-      if (next === lastBroadcast) return;
+      if (clients.size === 0 || next === lastBroadcast) return;
       lastBroadcast = next;
       for (const client of clients) client.write(next);
     });
   };
 
-  const watcher = watch(root, { recursive: true }, () => {
+  const watcher = watch(root, { recursive: true }, (_event, filename) => {
+    if (filename !== null && NOT_BOARD_STATE.test(filename)) return;
     timer ??= setTimeout(broadcast, CHANGE_DELAY_MS);
   });
   watcher.on("error", (error) => process.stderr.write(`mdticket serve: watching ${root} failed: ${error.message}\n`));
@@ -222,6 +228,7 @@ type Params = Readonly<Record<string, string | undefined>>;
 interface Exchange {
   readonly root: IssuesRoot;
   readonly hub: Hub;
+  readonly runner: Runner | undefined;
   readonly req: IncomingMessage;
   readonly res: ServerResponse;
   readonly params: Params;
@@ -259,6 +266,11 @@ const ROUTES: readonly Route[] = [
   }),
   route("POST", "/api/tickets/:id/unflag", async ({ root, res, params }) => {
     await recordEvent(root, idParam(params), { type: "unflagged", by: "human" });
+    sendEmpty(res);
+  }),
+  route("POST", "/api/tickets/:id/stop", async ({ root, runner, res, params }) => {
+    const id = idParam(params);
+    await (runner === undefined ? stopRun(root, id) : runner.stop(id));
     sendEmpty(res);
   }),
 ];
@@ -311,7 +323,8 @@ async function serveStatic(res: ServerResponse, dir: string, pathname: string): 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const { root } = options;
   const staticDir = resolve(options.staticDir ?? WEB_DIST);
-  const hub = createHub(root);
+  let runner: Runner | undefined;
+  const hub = createHub(root, options.runner === true ? (board) => runner?.reconcile(board) : undefined);
   const allowedHosts = new Set<string>();
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -330,7 +343,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       if (method !== "GET" && !isJsonRequest(req)) {
         throw new HttpError("unsupported_media_type", "send the request with Content-Type: application/json");
       }
-      await found.route.handle({ root, hub, req, res, params: found.params });
+      await found.route.handle({ root, hub, runner, req, res, params: found.params });
     } catch (error) {
       if (res.headersSent) {
         res.destroy();
@@ -358,13 +371,14 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const address = server.address();
   const port = typeof address === "object" && address !== null ? address.port : options.port;
   allowedHosts.add(`${HOST}:${port}`).add(`localhost:${port}`);
+  if (options.runner === true) runner = startRunner({ root });
 
   return {
     url: `http://${HOST}:${port}`,
     close: async () => {
       hub.close();
       server.closeAllConnections();
-      await new Promise<void>((done) => server.close(() => done()));
+      await Promise.all([runner?.close(), new Promise<void>((done) => server.close(() => done()))]);
     },
   };
 }

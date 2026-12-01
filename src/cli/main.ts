@@ -59,6 +59,7 @@ function describe(ticket: BoardTicket): string {
     ...(meta.labels.length > 0 ? [`labels   ${meta.labels.join(", ")}`] : []),
     ...(ticket.blockedBy.length > 0 ? [`blocked  by ${ticket.blockedBy.join(", ")}`] : []),
     ...(flag?.type === "flagged" ? [`flagged  ${flag.note}`] : []),
+    ...(job.cost.total > 0 ? [`cost     $${job.cost.total.toFixed(2)}${job.model === undefined ? "" : ` (${job.model})`}`] : []),
     `file     ${ticket.path}`,
   ];
   return `${lines.join("\n")}\n${ticket.body.trimEnd()}`;
@@ -231,8 +232,10 @@ const commands: Record<string, Command> = {
       if (!Number.isInteger(port) || port < 0 || port > 65535) {
         throw new MdtError("invalid_argument", "--port must be a whole number from 0 to 65535");
       }
-      const { url } = await startServer({ root: await root(), port });
-      out(url);
+      const server = await startServer({ root: await root(), port, runner: true });
+      out(server.url);
+      const shutdown = (): void => void server.close().finally(() => process.exit(0));
+      process.once("SIGINT", shutdown).once("SIGTERM", shutdown);
     },
   },
 };

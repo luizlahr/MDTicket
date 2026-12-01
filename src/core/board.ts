@@ -68,3 +68,10 @@ export async function recordEvent(root: IssuesRoot, id: TicketId, input: JobEven
   const job = fold(await readEvents(root, id));
   return moved === undefined ? { job } : { job, moved };
 }
+
+export async function stopRun(root: IssuesRoot, id: TicketId): Promise<JobState> {
+  await requireTicket(root, id);
+  const job = fold(await readEvents(root, id));
+  if (job.status !== "working" && job.status !== "waiting") return job;
+  return (await recordEvent(root, id, { type: "run_finished", status: "failed", note: "stopped by human" })).job;
+}
