@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdtemp, realpath } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { CONFIG } from "../test/project.ts";
 
 const MAIN = fileURLToPath(new URL("./main.ts", import.meta.url));
 const env = Object.fromEntries(
@@ -95,6 +96,28 @@ test("user errors exit 1 with one line on stderr", async () => {
   assert.match(await userError(cwd, "new", "x", "--bogus"), /Unknown option/);
   assert.match(await userError(cwd, "finish", "MDT-1", "maybe"), /usage/);
   assert.match(await userError(cwd, "launch"), /unknown command/);
+});
+
+test("init completes a hand-written config and validate reports what is wrong", async () => {
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), "mdt-cli-")));
+  assert.match(await userError(cwd, "init"), /config\.yaml does not exist; run mdticket init --prefix/);
+
+  await mkdir(join(cwd, ".issues"));
+  await writeFile(join(cwd, ".issues", "config.yaml"), CONFIG);
+  assert.match(await ok(cwd, "init"), /config\.yaml is valid; created tickets, TEMPLATE\.md$/);
+  assert.match(await ok(cwd, "init"), /config\.yaml is valid; every other file is in place$/);
+  const flagged = await cli(cwd, "init", "--prefix", "OTHER");
+  assert.equal(flagged.code, 0);
+  assert.match(flagged.stderr, /kept the existing .*config\.yaml; init flags only apply when creating it/);
+  assert.match(await ok(cwd, "validate"), /\.issues is valid$/);
+  assert.equal(await ok(cwd, "new", "First"), "MDT-1");
+
+  await writeFile(join(cwd, ".issues", "config.yaml"), CONFIG.replace("intake: todo", "intake: doing"));
+  const invalid = await cli(cwd, "validate");
+  assert.equal(invalid.code, 1);
+  assert.equal(invalid.stdout, 'invalid config: intake "doing" is not one of the columns\n');
+  assert.match(invalid.stderr, /^mdticket: \S+ has 1 problem\n$/);
+  assert.match(await userError(cwd, "init"), /intake "doing" is not one of the columns/);
 });
 
 test("serve prints the board URL and serves the project's tickets", async (t) => {

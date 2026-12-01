@@ -5,7 +5,7 @@ import YAML, { isScalar, type Document } from "yaml";
 import { isPhaseName, loadConfig } from "./config.ts";
 import { replaceSections } from "./sections.ts";
 import { MdtError, fields, isErrnoCode, isFiniteNumber, isNonEmptyString, isRecord, isNonEmptyStringArray, isTimestamp, oneOf } from "./parse.ts";
-import type { IssuesRoot, MetaPatch, Ticket, TicketFile, TicketId, TicketKind, TicketMeta, TicketMode } from "./types.ts";
+import type { Config, IssuesRoot, MetaPatch, Ticket, TicketFile, TicketId, TicketKind, TicketMeta, TicketMode } from "./types.ts";
 
 export const TICKET_KINDS = ["task", "bug", "spike", "sprint"] as const satisfies readonly TicketKind[];
 const TICKET_MODES = ["agent", "manual"] as const satisfies readonly TicketMode[];
@@ -217,30 +217,48 @@ export async function nextId(root: IssuesRoot): Promise<TicketId> {
   return makeId(prefix, await nextNumber(root, prefix));
 }
 
+interface Template {
+  readonly path: string;
+  readonly text: string;
+  readonly body: string;
+}
+
+async function readTemplate(root: IssuesRoot): Promise<Template> {
+  const path = join(root, "TEMPLATE.md");
+  let text: string;
+  try {
+    text = await readFile(path, "utf8");
+  } catch (error) {
+    if (isErrnoCode(error, "ENOENT")) {
+      throw new MdtError("template_missing", `${path} is missing; run mdticket init to restore it`);
+    }
+    throw error;
+  }
+  return { path, text, body: split(text, path).body };
+}
+
+function newTicketFields(config: Config, n: number, input: NewTicket, created: string): FieldPatch {
+  return { ...input, id: makeId(config.prefix, n), phase: config.columns[0].name, created, updated: created };
+}
+
+export async function checkTemplate(root: IssuesRoot, config: Config): Promise<void> {
+  const { text, path, body } = await readTemplate(root);
+  rewrite(text, newTicketFields(config, 1, { title: "Template check" }, new Date().toISOString()), path, body);
+}
+
 export async function createTicket(
   root: IssuesRoot,
   input: NewTicket,
   sections: Readonly<Record<string, string>> = {},
 ): Promise<TicketFile> {
   const config = await loadConfig(root);
-  const templatePath = join(root, "TEMPLATE.md");
-  let template: string;
-  try {
-    template = await readFile(templatePath, "utf8");
-  } catch (error) {
-    if (isErrnoCode(error, "ENOENT")) {
-      throw new MdtError("template_missing", `${templatePath} is missing; run mdticket init to restore it`);
-    }
-    throw error;
-  }
-  const body = replaceSections(split(template, templatePath).body, sections);
+  const template = await readTemplate(root);
+  const body = replaceSections(template.body, sections);
   await mkdir(join(root, "tickets"), { recursive: true });
   const created = new Date().toISOString();
   for (let n = await nextNumber(root, config.prefix); ; n += 1) {
-    const id = makeId(config.prefix, n);
-    const fill = { ...input, id, phase: config.columns[0].name, created, updated: created };
-    const { text, ticket } = rewrite(template, fill, templatePath, body);
-    const path = ticketPath(root, id);
+    const { text, ticket } = rewrite(template.text, newTicketFields(config, n, input, created), template.path, body);
+    const path = ticketPath(root, ticket.meta.id);
     if (await writeExclusive(path, text)) return { ...ticket, path, mtimeMs: (await stat(path)).mtimeMs };
   }
 }

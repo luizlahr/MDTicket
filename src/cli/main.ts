@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { join, relative } from "node:path";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { findTicket, loadBoard, moveTicket, recordEvent } from "../core/board.ts";
 import { parseConfig } from "../core/config.ts";
@@ -8,6 +9,7 @@ import { MdtError, isRecord } from "../core/parse.ts";
 import { resolveRoot } from "../core/root.ts";
 import { createTicket, isTicketKind, parseTicketId, TICKET_KINDS } from "../core/ticket.ts";
 import type { BoardTicket, IssuesRoot } from "../core/types.ts";
+import { validateProject } from "../core/validate.ts";
 import { startServer } from "../server/server.ts";
 
 interface Command {
@@ -67,7 +69,7 @@ function describe(ticket: BoardTicket): string {
 
 const commands: Record<string, Command> = {
   init: {
-    usage: 'init --prefix P [--columns a,b,c] [--intake b] [--flow "/poteto-mode" | --per-phase]',
+    usage: 'init [--prefix P [--columns a,b,c] [--intake b] [--flow "/poteto-mode" | --per-phase]]',
     async run(args) {
       const { values } = parse(args, {
         prefix: { type: "string" },
@@ -76,7 +78,6 @@ const commands: Record<string, Command> = {
         flow: { type: "string" },
         "per-phase": { type: "boolean" },
       });
-      if (values.prefix === undefined) throw usageError(this.usage);
       if (values.flow !== undefined && values["per-phase"] === true) {
         throw new MdtError("invalid_argument", "pass either --flow or --per-phase, not both");
       }
@@ -84,14 +85,35 @@ const commands: Record<string, Command> = {
         values.columns === undefined
           ? DEFAULT_COLUMNS
           : values.columns.split(",").map((name) => ({ name: name.trim(), description: "" }));
-      const config = parseConfig({
-        prefix: values.prefix,
-        columns,
-        intake: values.intake ?? (columns[1] ?? columns[0])?.name,
-        flow: values.flow === undefined ? { mode: "per_phase" } : { mode: "single", command: values.flow },
-      });
+      const config =
+        values.prefix === undefined
+          ? undefined
+          : parseConfig({
+              prefix: values.prefix,
+              columns,
+              intake: values.intake ?? (columns[1] ?? columns[0])?.name,
+              flow: values.flow === undefined ? { mode: "per_phase" } : { mode: "single", command: values.flow },
+            });
       const { root: issues, created } = await initProject(process.cwd(), config);
-      out(created.length > 0 ? `initialized ${issues}` : `${issues} already exists; kept every file`);
+      const configFile = join(issues, "config.yaml");
+      if (created.includes(configFile)) return out(`initialized ${issues}`);
+      if (Object.keys(values).length > 0) {
+        process.stderr.write(`mdticket: kept the existing ${configFile}; init flags only apply when creating it\n`);
+      }
+      const names = created.map((path) => relative(issues, path)).join(", ");
+      out(`${configFile} is valid; ${names === "" ? "every other file is in place" : `created ${names}`}`);
+    },
+  },
+
+  validate: {
+    usage: "validate",
+    async run(args) {
+      if (parse(args, {}).positionals.length > 0) throw usageError(this.usage);
+      const issues = await root();
+      const problems = await validateProject(issues);
+      if (problems.length === 0) return out(`${issues} is valid`);
+      for (const problem of problems) out(problem);
+      throw new MdtError("invalid_config", `${issues} has ${problems.length === 1 ? "1 problem" : `${problems.length} problems`}`);
     },
   },
 
