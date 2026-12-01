@@ -27,6 +27,7 @@ export interface RunnerOptions {
 
 export interface Runner {
   reconcile(board: Board): void;
+  refresh(): void;
   stop(id: TicketId): Promise<void>;
   close(): Promise<void>;
 }
@@ -232,6 +233,7 @@ export function startRunner({ root, env = process.env }: RunnerOptions): Runner 
 
   return {
     reconcile,
+    refresh,
     async stop(id) {
       const slot = slots.get(id);
       if (slot?.state === "spawning") await slot.spawned;

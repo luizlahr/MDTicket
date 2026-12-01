@@ -344,6 +344,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         throw new HttpError("unsupported_media_type", "send the request with Content-Type: application/json");
       }
       await found.route.handle({ root, hub, runner, req, res, params: found.params });
+      if (method !== "GET") runner?.refresh();
     } catch (error) {
       if (res.headersSent) {
         res.destroy();
