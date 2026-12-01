@@ -1,7 +1,7 @@
 import { loadConfig } from "./config.ts";
-import { fold, readEvents } from "./jobs.ts";
+import { appendEvent, fold, readEvents, type JobEventInput } from "./jobs.ts";
 import { MdtError } from "./parse.ts";
-import { listTicketIds, readTicket, updateTicket, type TicketFile } from "./ticket.ts";
+import { listTicketIds, readTicket, requireTicket, updateTicket, type TicketFile } from "./ticket.ts";
 import type { Config, IssuesRoot, JobState, TicketId } from "./types.ts";
 
 export type BoardTicket = TicketFile & { readonly job: JobState; readonly blockedBy: readonly TicketId[] };
@@ -65,4 +65,17 @@ export async function advance(root: IssuesRoot, id: TicketId): Promise<TicketFil
   if (index === -1) throw unknownPhase(config, ticket.meta.phase);
   const next = config.columns[index + 1];
   return next === undefined ? ticket : moveTicket(root, id, next.name);
+}
+
+export interface Recorded {
+  readonly job: JobState;
+  readonly moved?: TicketFile;
+}
+
+export async function recordEvent(root: IssuesRoot, id: TicketId, input: JobEventInput): Promise<Recorded> {
+  await requireTicket(root, id);
+  const event = await appendEvent(root, id, input);
+  const moved = event.type === "run_finished" && event.status === "success" ? await advance(root, id) : undefined;
+  const job = fold(await readEvents(root, id));
+  return moved === undefined ? { job } : { job, moved };
 }

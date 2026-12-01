@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { link, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { access, link, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import YAML, { isScalar, type Document } from "yaml";
 import { isPhaseName, loadConfig } from "./config.ts";
@@ -147,13 +147,22 @@ async function writeExclusive(path: string, text: string): Promise<boolean> {
   }
 }
 
+function notFound(error: unknown, id: TicketId): unknown {
+  return isErrnoCode(error, "ENOENT") ? new MdtError("ticket_not_found", `ticket ${id} does not exist`) : error;
+}
+
+export async function requireTicket(root: IssuesRoot, id: TicketId): Promise<void> {
+  await access(ticketPath(root, id)).catch((error: unknown) => {
+    throw notFound(error, id);
+  });
+}
+
 async function readWithMtime(path: string, id: TicketId): Promise<{ text: string; mtimeMs: number }> {
   let handle;
   try {
     handle = await open(path, "r");
   } catch (error) {
-    if (isErrnoCode(error, "ENOENT")) throw new MdtError("ticket_not_found", `ticket ${id} does not exist`);
-    throw error;
+    throw notFound(error, id);
   }
   try {
     const { mtimeMs } = await handle.stat();

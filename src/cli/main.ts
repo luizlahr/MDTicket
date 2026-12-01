@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
-import { advance, loadBoard, moveTicket, type BoardTicket } from "../core/board.ts";
+import { loadBoard, moveTicket, recordEvent, type BoardTicket } from "../core/board.ts";
 import { parseConfig } from "../core/config.ts";
 import { initProject } from "../core/init.ts";
-import { EVENT_TYPES, appendEvent, fold, parseEvent, readEvents, type JobEventInput } from "../core/jobs.ts";
+import { EVENT_TYPES, parseEvent, type JobEventInput } from "../core/jobs.ts";
 import { MdtError, isRecord } from "../core/parse.ts";
 import { resolveRoot } from "../core/root.ts";
 import { createTicket, isTicketKind, parseTicketId, TICKET_KINDS } from "../core/ticket.ts";
@@ -42,11 +42,8 @@ function root(): Promise<IssuesRoot> {
 }
 
 async function record(id: string, input: JobEventInput): Promise<void> {
-  const issues = await root();
   const ticketId = parseTicketId(id);
-  const event = await appendEvent(issues, ticketId, input);
-  const moved = event.type === "run_finished" && event.status === "success" ? await advance(issues, ticketId) : undefined;
-  const job = fold(await readEvents(issues, ticketId));
+  const { job, moved } = await recordEvent(await root(), ticketId, input);
   out(`${ticketId} ${job.status} (round ${job.round})${moved === undefined ? "" : `, in ${moved.meta.phase}`}`);
 }
 

@@ -3,8 +3,8 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tempProject } from "../test/project.ts";
-import { advance, loadBoard, moveTicket } from "./board.ts";
-import { appendEvent } from "./jobs.ts";
+import { advance, loadBoard, moveTicket, recordEvent } from "./board.ts";
+import { appendEvent, readEvents } from "./jobs.ts";
 import { createTicket, parseTicketId, readTicket, updateTicket } from "./ticket.ts";
 
 const MDT1 = parseTicketId("MDT-1");
@@ -76,4 +76,29 @@ test("advance moves to the next column and stops at the last", async () => {
   await moveTicket(root, MDT1, "done");
   const atEnd = await readTicket(root, MDT1);
   assert.deepEqual(await advance(root, MDT1), atEnd);
+});
+
+test("recordEvent advances a ticket whose run finished with success, and only then", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "x" });
+  await moveTicket(root, MDT1, "todo");
+  await recordEvent(root, MDT1, { type: "run_started", flow: "/poteto-mode" });
+
+  const failed = await recordEvent(root, MDT1, { type: "run_finished", status: "failed" });
+  assert.equal(failed.job.status, "failed");
+  assert.equal(failed.moved, undefined);
+  assert.equal((await readTicket(root, MDT1)).meta.phase, "todo");
+
+  await recordEvent(root, MDT1, { type: "round_started" });
+  const succeeded = await recordEvent(root, MDT1, { type: "run_finished", status: "success" });
+  assert.equal(succeeded.job.status, "success");
+  assert.equal(succeeded.job.round, 2);
+  assert.equal(succeeded.moved?.meta.phase, "review");
+  assert.equal((await readTicket(root, MDT1)).meta.phase, "review");
+});
+
+test("recordEvent refuses a ticket that does not exist and writes no job log", async () => {
+  const { root } = await tempProject();
+  await assert.rejects(recordEvent(root, MDT9, { type: "note", text: "hello" }), { code: "ticket_not_found" });
+  assert.deepEqual(await readEvents(root, MDT9), []);
 });
