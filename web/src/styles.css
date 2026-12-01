@@ -125,11 +125,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.column-hint {
-  margin: 3px 0 0;
-  font-size: 11.5px;
-  color: color-mix(in srgb, var(--purple) 60%, var(--muted));
-}
 .column-body {
   flex: 1;
   min-height: 64px;

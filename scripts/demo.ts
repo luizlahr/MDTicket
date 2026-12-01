@@ -19,7 +19,6 @@ const CONFIG = parseConfig({
   columns: [
     { name: "backlog", description: "Captured, not ready to work on" },
     { name: "todo", description: "Ready for an agent; moving a ticket here starts the flow" },
-    { name: "review", description: "Agent finished, waiting for a human review" },
     { name: "done", description: "Merged" },
   ],
   reviews: [{ name: "security", instructions: "Look for auth, data and injection holes" }, { name: "api" }, { name: "quality" }],

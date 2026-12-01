@@ -28,7 +28,7 @@ Draft every field of the schema in step 6, then show the draft to the user as YA
 
 - `prefix`: 2 to 5 uppercase letters from the repo name, like `MDT`.
 - Flow mode: `single` when a flow skill fits, so `flow.command` runs once when a ticket enters the intake column. `per_phase` when only phase skills fit, so each column with a `skill` starts it when a ticket enters, and columns without one belong to humans.
-- `columns`: 3 to 6 of the user's own columns in board order, each with a one-line `description` of what a ticket sitting there means. Every board then ends with two locked columns you show in the draft but never reorder, rename or drop: `need-human` (a delivery that needs a human decision; its pull request stays open) and `done`. New tickets land in the first column. A run that finishes with success moves its ticket to the next column, except in the last agent column, where the runner opens a pull request instead. Tickets in `done` count as finished and unblock their dependents.
+- `columns`: 3 to 6 of the user's own columns in board order, each with a one-line `description` of what a ticket sitting there means. Every board then ends with two locked columns you show in the draft but never reorder, rename or drop: `need-human` (a delivery that needs a human decision; its pull request stays open) and `done`. New tickets land in the first column. A run that finishes with success moves its ticket to the next column, except in the last agent column, where the runner opens a pull request instead. Tickets in `done` count as finished and unblock their dependents. In `single` mode the intake column is the last column of your own: delivery moves tickets straight from it to `need-human` or `done`, so a column after it would never receive one.
 - `intake`: in `single` mode, the column that starts the flow, usually the second (`todo`). `per_phase` still requires it: name the first column with a skill.
 - `context` (optional, per column): instructions appended to the run prompt for that column, like which tests must pass.
 - `reviews` and `max_rounds` (optional): the reviews every run must pass before it finishes, each an independent subagent with fresh context, and how many rounds of fixing may follow failed reviews. The default is one `code` review over 3 rounds. Add `security`, `api` or a project-specific review with `instructions` when the project warrants it.
@@ -59,8 +59,6 @@ columns:                        # board order; new tickets land in the first
     model: opus                 # optional overrides for runs started here
     effort: high                # low | medium | high | xhigh | max
     max_budget_usd: 5
-  - name: review
-    description: Agent finished; a human reviews the change
   - name: need-human            # locked: always second to last, listed only to reword it
     description: Waiting for a human decision; its pull request stays open
   - name: done                  # locked: always last

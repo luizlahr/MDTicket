@@ -4,7 +4,7 @@ import { api, messageOf } from "./api.ts";
 import { DraggableCard, type CardActions } from "./Card.tsx";
 import { PlusIcon } from "./icons.tsx";
 import type { PhaseName, TicketDto, TicketId } from "./model.ts";
-import { columnLabel, NEED_HUMAN, NEED_HUMAN_HINT } from "./status.ts";
+import { columnLabel, NEED_HUMAN } from "./status.ts";
 
 export interface ColumnModel {
   readonly name: PhaseName;
@@ -87,7 +87,6 @@ export function Column({ column, tickets, now, queue, onCreated, onError, ...act
           )}
         </div>
         {column.description === "" ? null : <p className="column-desc">{column.description}</p>}
-        {needHuman ? <p className="column-hint">{NEED_HUMAN_HINT}</p> : null}
       </header>
       {creating && onCreated !== undefined ? (
         <NewTicketForm onDone={() => setCreating(false)} onCreated={onCreated} onError={onError} />

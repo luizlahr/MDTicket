@@ -54,7 +54,6 @@ export const RISK: Readonly<Record<RiskLevel, { readonly label: string; readonly
 };
 
 export const NEED_HUMAN = "need-human";
-export const NEED_HUMAN_HINT = "Pull requests here wait for a human to merge.";
 
 export function columnLabel(name: string): string {
   return name.replace(/[-_]+/g, " ");
