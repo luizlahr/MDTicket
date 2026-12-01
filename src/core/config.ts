@@ -19,6 +19,7 @@ const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const satisfies rea
 const PERMISSION_MODES = ["manual", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "auto"] as const satisfies readonly PermissionMode[];
 const DEFAULT_MAX_PARALLEL = 2;
 const DEFAULT_MAX_ROUNDS = 3;
+const DEFAULT_CHECKS_TIMEOUT_MINUTES = 15;
 const DEFAULT_PERMISSION_MODE: PermissionMode = "acceptEdits";
 const DEFAULT_REVIEWS: readonly ReviewSpec[] = [{ name: "code" }];
 
@@ -179,6 +180,8 @@ export function parseConfig(input: unknown): Config {
   const settings = parseRunSettings(f);
   const reviews = parseReviews(input["reviews"], problems) ?? DEFAULT_REVIEWS;
   const max_rounds = f.optional("max_rounds", isPositiveInteger, "a whole number above 0") ?? DEFAULT_MAX_ROUNDS;
+  const checks_timeout_minutes =
+    f.optional("checks_timeout_minutes", isPositiveNumber, "minutes above 0") ?? DEFAULT_CHECKS_TIMEOUT_MINUTES;
   const max_parallel = f.optional("max_parallel", isPositiveInteger, "a whole number above 0") ?? DEFAULT_MAX_PARALLEL;
   const permission_mode = f.optional("permission_mode", isPermissionMode, PERMISSION_MODES.join(" | ")) ?? DEFAULT_PERMISSION_MODE;
   const allowed_tools = f.optional("allowed_tools", isNonEmptyStringArray, "a list of tool rules like Bash(npm test:*)");
@@ -193,6 +196,7 @@ export function parseConfig(input: unknown): Config {
     columns: [first, ...rest],
     reviews,
     max_rounds,
+    checks_timeout_minutes,
     ...settings,
     max_parallel,
     permission_mode,

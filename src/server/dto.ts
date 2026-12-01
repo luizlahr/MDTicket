@@ -2,6 +2,7 @@ import type { ErrorCode } from "../core/parse.ts";
 import type {
   Board,
   BoardTicket,
+  Checks,
   Config,
   Cost,
   InvalidTicket,
@@ -22,6 +23,8 @@ export const ACTIVITY_LIMIT = 50;
 export interface ReviewRoundDto {
   readonly round: number;
   readonly reviews: readonly Review[];
+  /** How the project's checks ended in this round, when the runner ran them. */
+  readonly checks?: Checks;
 }
 
 export interface CostDto {
@@ -113,6 +116,15 @@ function costDto({ total, byRound, byModel }: Cost): CostDto {
   };
 }
 
+/** One row per round that has reviews, checks or both, oldest first. */
+function reviewRounds({ reviewsByRound, checksByRound }: JobState): ReviewRoundDto[] {
+  const rounds = [...new Set([...reviewsByRound.keys(), ...checksByRound.keys()])].sort((a, b) => a - b);
+  return rounds.map((round) => {
+    const checks = checksByRound.get(round);
+    return { round, reviews: reviewsByRound.get(round) ?? [], ...(checks === undefined ? {} : { checks }) };
+  });
+}
+
 function jobDto(job: JobState): JobDto {
   const note = statusNote(job);
   return {
@@ -125,9 +137,7 @@ function jobDto(job: JobState): JobDto {
     ...(job.pr === undefined ? {} : { pr: job.pr }),
     cost: costDto(job.cost),
     ...(note === undefined ? {} : { statusNote: note }),
-    reviews: [...job.reviewsByRound]
-      .map(([round, reviews]) => ({ round, reviews }))
-      .sort((a, b) => a.round - b.round),
+    reviews: reviewRounds(job),
     activity: job.events.slice(-ACTIVITY_LIMIT).toReversed(),
   };
 }

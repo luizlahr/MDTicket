@@ -25,6 +25,7 @@ const CONFIG: BoardDto["config"] = {
   ],
   reviews: [{ name: "security" }, { name: "api" }, { name: "quality" }],
   max_rounds: 3,
+  checks_timeout_minutes: 15,
   max_parallel: 2,
   permission_mode: "acceptEdits",
 };
@@ -89,6 +90,7 @@ const TICKETS: readonly TicketDto[] = [
             { name: "api", status: "failed", note: "No test covers the 429 response" },
             { name: "quality", status: "success" },
           ],
+          checks: { status: "failed", note: "3 of 128 tests fail in api/limit.test.ts" },
         },
         {
           round: 2,

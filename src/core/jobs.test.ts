@@ -172,6 +172,24 @@ test("fold: reviews are tracked per round and earlier rounds are kept", () => {
   );
 });
 
+test("fold: the checks result lands in the round it ran in", () => {
+  const state = fold([
+    start(),
+    ev("checks", { status: "failed", note: "npm test: 2 failures" }),
+    ev("round_started"),
+    ev("checks", { status: "success" }),
+  ]);
+  assert.deepEqual(
+    state.checksByRound,
+    new Map([
+      [1, { status: "failed", note: "npm test: 2 failures" }],
+      [2, { status: "success" }],
+    ]),
+  );
+  assert.deepEqual(fold([start()]).checksByRound, new Map());
+  assert.throws(() => ev("checks", { status: "pending" }), { code: "invalid_event" });
+});
+
 test("fold: the risk is the latest rating, and an unrated ticket has none", () => {
   assert.equal(fold([start()]).risk, undefined);
   assert.deepEqual(fold([start(), ev("rated", { risk: "low", note: "one file" })]).risk, { level: "low", note: "one file" });

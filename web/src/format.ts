@@ -1,4 +1,4 @@
-import type { JobDto, JobEvent, PullRequest, TicketDto } from "./model.ts";
+import type { JobDto, JobEvent, PullRequest, ReviewStatus, TicketDto } from "./model.ts";
 import { REVIEW_STATUS, type CardStatus, type Tone } from "./status.ts";
 
 export function ago(iso: string, now: number): string {
@@ -14,6 +14,11 @@ export function ago(iso: string, now: number): string {
 
 function withNote(text: string, note: string | undefined): string {
   return note === undefined ? text : `${text}: ${note}`;
+}
+
+/** The tooltip a review or checks badge carries: its name, how it ended, and the note. */
+export function badgeTitle(name: string, status: ReviewStatus, note: string | undefined): string {
+  return `${name}: ${REVIEW_STATUS[status].label}${note === undefined ? "" : ` · ${note}`}`;
 }
 
 export function usd(amount: number): string {
@@ -92,6 +97,8 @@ export function describeEvent(event: JobEvent): string {
       return `Reviews requested: ${event.reviews.join(", ")}`;
     case "review_result":
       return withNote(`Review ${event.review} ${REVIEW_STATUS[event.status].label}`, event.note);
+    case "checks":
+      return withNote(`Checks ${REVIEW_STATUS[event.status].label}`, event.note);
     case "flagged":
       return withNote("Flagged for a human", event.note);
     case "unflagged":

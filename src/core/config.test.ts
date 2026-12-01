@@ -19,7 +19,13 @@ const valid = {
 };
 
 const NEED_HUMAN_COLUMN = { name: "need-human", description: "Waiting for a human decision; its pull request stays open" };
-const defaults = { reviews: [{ name: "code" }], max_rounds: 3, max_parallel: 2, permission_mode: "acceptEdits" };
+const defaults = {
+  reviews: [{ name: "code" }],
+  max_rounds: 3,
+  checks_timeout_minutes: 15,
+  max_parallel: 2,
+  permission_mode: "acceptEdits",
+};
 const parsed = {
   ...valid,
   columns: [valid.columns[0], valid.columns[1], NEED_HUMAN_COLUMN, valid.columns[2]],
@@ -95,6 +101,8 @@ test("reviews and max_rounds default to one code review over three rounds", () =
   assert.equal(config.max_rounds, 2);
   assert.deepEqual(parseConfig(valid).reviews, [{ name: "code" }]);
   assert.equal(parseConfig(valid).max_rounds, 3);
+  assert.equal(parseConfig(valid).checks_timeout_minutes, 15);
+  assert.equal(parseConfig({ ...valid, checks_timeout_minutes: 0.5 }).checks_timeout_minutes, 0.5);
   assert.deepEqual(parseConfig({ ...valid, reviews: [] }).reviews, []);
 });
 
@@ -105,6 +113,8 @@ test("rejects reviews and rounds the runner could not use", () => {
     { reviews: [{ name: "code" }, { name: "code" }] },
     { max_rounds: 0 },
     { max_rounds: 2.5 },
+    { checks_timeout_minutes: 0 },
+    { checks_timeout_minutes: "15" },
   ]) {
     assert.throws(() => parseConfig({ ...valid, ...input }), { code: "invalid_config" }, JSON.stringify(input));
   }

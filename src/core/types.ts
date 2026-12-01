@@ -37,6 +37,8 @@ export interface Config extends RunSettings {
   readonly columns: readonly [Column, ...Column[]];
   readonly reviews: readonly ReviewSpec[];
   readonly max_rounds: number;
+  /** How long `.issues/checks.sh` may run in delivery before the runner kills it and fails the checks. */
+  readonly checks_timeout_minutes: number;
   readonly max_parallel: number;
   readonly permission_mode: PermissionMode;
   readonly allowed_tools?: readonly string[];
@@ -77,7 +79,14 @@ export interface TicketFile extends Ticket {
 
 export type RunStatus = "idle" | "working" | "waiting" | "failed" | "success";
 export type ReviewStatus = "pending" | "running" | "failed" | "success";
+export type ChecksStatus = "success" | "failed";
 export type RiskLevel = "low" | "medium" | "high" | "extreme";
+
+/** How the project's own `.issues/checks.sh` ended for one round. */
+export interface Checks {
+  readonly status: ChecksStatus;
+  readonly note?: string;
+}
 
 export interface Risk {
   readonly level: RiskLevel;
@@ -118,6 +127,7 @@ export type JobEvent =
   | { readonly type: "round_started"; readonly t: string }
   | { readonly type: "review_set"; readonly t: string; readonly reviews: readonly string[] }
   | { readonly type: "review_result"; readonly t: string; readonly review: string; readonly status: ReviewStatus; readonly note?: string }
+  | { readonly type: "checks"; readonly t: string; readonly status: ChecksStatus; readonly note?: string }
   | { readonly type: "flagged"; readonly t: string; readonly note: string }
   | { readonly type: "unflagged"; readonly t: string; readonly by: string }
   | { readonly type: "note"; readonly t: string; readonly text: string }
@@ -148,6 +158,7 @@ export interface JobState {
   readonly pr?: PullRequest;
   readonly cost: Cost;
   readonly reviewsByRound: ReadonlyMap<number, readonly Review[]>;
+  readonly checksByRound: ReadonlyMap<number, Checks>;
   readonly events: readonly JobEvent[];
 }
 

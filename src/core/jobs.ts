@@ -13,6 +13,7 @@ import {
   type Fields,
 } from "./parse.ts";
 import type {
+  Checks,
   Cost,
   IssuesRoot,
   JobEvent,
@@ -123,6 +124,12 @@ const builders: { readonly [K in JobEventType]: (t: string, f: Fields) => EventO
     if (review === undefined || status === undefined) return undefined;
     return { type: "review_result", t, review, status, ...(note === undefined ? {} : { note }) };
   },
+  checks: (t, f) => {
+    const status = f.required("status", isFinishStatus, "success | failed");
+    const note = f.optional("note", isNonEmptyString, "a string");
+    if (status === undefined) return undefined;
+    return { type: "checks", t, status, ...(note === undefined ? {} : { note }) };
+  },
   flagged: (t, f) => {
     const note = f.required("note", isNonEmptyString, "what the human needs to decide");
     return note === undefined ? undefined : { type: "flagged", t, note };
@@ -229,6 +236,7 @@ interface Fold {
   readonly pr: PullRequest | undefined;
   readonly cost: Cost;
   readonly reviews: ReadonlyMap<number, readonly Review[]>;
+  readonly checks: ReadonlyMap<number, Checks>;
 }
 
 function settled(phase: Phase): Settled {
@@ -296,6 +304,10 @@ function step(state: Fold, event: JobEvent): Fold {
       const current = state.reviews.get(state.round) ?? [];
       return { ...state, reviews: new Map(state.reviews).set(state.round, withReview(current, review)) };
     }
+    case "checks": {
+      const checks = { status: event.status, ...(event.note === undefined ? {} : { note: event.note }) };
+      return { ...state, checks: new Map(state.checks).set(state.round, checks) };
+    }
     case "note":
     case "moved":
       return state;
@@ -317,15 +329,17 @@ const initial: Fold = {
   pr: undefined,
   cost: { total: 0, byRound: new Map(), byModel: new Map() },
   reviews: new Map(),
+  checks: new Map(),
 };
 
 export function fold(events: readonly JobEvent[]): JobState {
-  const { phase, round, session, worktree, flow, model, risk, pr, cost, reviews } = events.reduce(step, initial);
+  const { phase, round, session, worktree, flow, model, risk, pr, cost, reviews, checks } = events.reduce(step, initial);
   return {
     status: phase.status,
     round,
     cost,
     reviewsByRound: reviews,
+    checksByRound: checks,
     events,
     ...(session === undefined ? {} : { session }),
     ...(worktree === undefined ? {} : { worktree }),

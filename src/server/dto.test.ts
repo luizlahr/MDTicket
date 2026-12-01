@@ -77,6 +77,24 @@ test("the risk, the pull request and the run queue reach the board as they are",
   assert.equal("pr" in find(open.tickets, "MDT-2").job, false);
 });
 
+test("the checks result rides in its round's review row, even in a round with no reviews", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "Checked" });
+  await appendEvent(root, MDT1, { type: "run_started", flow: "/poteto-mode" });
+  await appendEvent(root, MDT1, { type: "review_set", reviews: ["code"] });
+  await appendEvent(root, MDT1, { type: "review_result", review: "code", status: "success" });
+  await appendEvent(root, MDT1, { type: "checks", status: "failed", note: "npm test: 2 failures" });
+  await appendEvent(root, MDT1, { type: "round_started" });
+  await appendEvent(root, MDT1, { type: "checks", status: "success" });
+
+  const { job } = find(toDto(await loadBoard(root)).tickets, "MDT-1");
+
+  assert.deepEqual(job.reviews, [
+    { round: 1, reviews: [{ name: "code", status: "success" }], checks: { status: "failed", note: "npm test: 2 failures" } },
+    { round: 2, reviews: [], checks: { status: "success" } },
+  ]);
+});
+
 test("activity keeps only the most recent events", async () => {
   const { root } = await tempProject();
   await createTicket(root, { title: "Chatty" });

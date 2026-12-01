@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { ApiError, api, messageOf } from "./api.ts";
 import { joinSections, splitSections, withTexts, type SplitBody } from "../../src/core/sections.ts";
-import { StatusMark } from "./Card.tsx";
+import { CHECKS, StatusMark } from "./Card.tsx";
 import { PrLink, RiskBadge } from "./chips.tsx";
 import { ago, describeEvent, ordinal, spend, usd } from "./format.ts";
 import { CloseIcon, RefreshIcon } from "./icons.tsx";
@@ -222,21 +222,21 @@ function Reviews({ rounds, current }: { readonly rounds: readonly ReviewRoundDto
   return (
     <section className="panel-reviews">
       <h3>Reviews</h3>
-      {rounds.map(({ round, reviews }) => (
+      {rounds.map(({ round, reviews, checks }) => (
         <div key={round} className="review-block" data-current={round === current}>
           <span className="review-round">R{round}</span>
           <ul className="review-list">
-            {reviews.map((review) => {
-              const look = REVIEW_STATUS[review.status];
+            {[...reviews, ...(checks === undefined ? [] : [{ name: CHECKS, ...checks }])].map((entry) => {
+              const look = REVIEW_STATUS[entry.status];
               return (
-                <li key={review.name}>
+                <li key={entry.name}>
                   <span className="badge" data-tone={look.tone}>
-                    {review.name}
+                    {entry.name}
                   </span>
                   <span className="review-state" data-tone={look.tone}>
                     {look.label}
                   </span>
-                  {review.note === undefined ? null : <span className="review-note">{review.note}</span>}
+                  {entry.note === undefined ? null : <span className="review-note">{entry.note}</span>}
                 </li>
               );
             })}

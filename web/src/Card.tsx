@@ -1,12 +1,14 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { KeyboardEvent } from "react";
 import { PrLink, RiskBadge } from "./chips.tsx";
-import { footerStatus, spend } from "./format.ts";
+import { badgeTitle, footerStatus, spend } from "./format.ts";
 import { FlagIcon, LockIcon, PersonIcon } from "./icons.tsx";
 import type { ReviewRoundDto, TicketDto, TicketId, TicketMode } from "./model.ts";
 import { cardStatus, KIND_LABEL, REVIEW_STATUS, RUN_STATUS, type DisplayState } from "./status.ts";
 
 const LOCKED_REASON = "An agent is working this ticket. It can move once the run finishes.";
+/** The badge name for the project's own checks, next to the round's reviews. */
+export const CHECKS = "checks";
 
 export interface CardActions {
   readonly onOpen: (id: TicketId) => void;
@@ -45,18 +47,24 @@ export function StatusMark({ state, mode }: { readonly state: DisplayState; read
 function ReviewRows({ rounds, current }: { readonly rounds: readonly ReviewRoundDto[]; readonly current: number }) {
   return (
     <div className="reviews">
-      {rounds.map(({ round, reviews }) => (
+      {rounds.map(({ round, reviews, checks }) => (
         <div key={round} className="review-row" data-current={round === current}>
           <span className="review-round">R{round}</span>
-          {reviews.map((review) => {
-            const look = REVIEW_STATUS[review.status];
-            const title = `${review.name}: ${look.label}${review.note === undefined ? "" : ` · ${review.note}`}`;
-            return (
-              <span key={review.name} className="badge" data-tone={look.tone} title={title}>
-                {review.name}
-              </span>
-            );
-          })}
+          {reviews.map((review) => (
+            <span
+              key={review.name}
+              className="badge"
+              data-tone={REVIEW_STATUS[review.status].tone}
+              title={badgeTitle(review.name, review.status, review.note)}
+            >
+              {review.name}
+            </span>
+          ))}
+          {checks === undefined ? null : (
+            <span className="badge" data-tone={REVIEW_STATUS[checks.status].tone} title={badgeTitle(CHECKS, checks.status, checks.note)}>
+              {CHECKS}
+            </span>
+          )}
         </div>
       ))}
     </div>
