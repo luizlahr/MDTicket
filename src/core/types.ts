@@ -10,7 +10,7 @@ export type Flow =
   | { readonly mode: "per_phase" };
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
-export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions" | "dontAsk" | "auto";
+export type PermissionMode = "manual" | "acceptEdits" | "plan" | "bypassPermissions" | "dontAsk" | "auto";
 
 export interface RunSettings {
   readonly model?: string;

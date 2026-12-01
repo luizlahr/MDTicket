@@ -16,7 +16,7 @@ import type { Column, Config, Effort, Flow, IssuesRoot, PermissionMode, PhaseNam
 
 const PREFIX = /^[A-Za-z][A-Za-z0-9]*$/;
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const satisfies readonly Effort[];
-const PERMISSION_MODES = ["default", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "auto"] as const satisfies readonly PermissionMode[];
+const PERMISSION_MODES = ["manual", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "auto"] as const satisfies readonly PermissionMode[];
 const DEFAULT_MAX_PARALLEL = 2;
 const DEFAULT_PERMISSION_MODE: PermissionMode = "acceptEdits";
 
