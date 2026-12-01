@@ -75,6 +75,15 @@ test("a fixed column listed anywhere but last is an error", () => {
   }
 });
 
+test("the intake cannot be one of the fixed columns", () => {
+  for (const intake of ["need-human", "done"]) {
+    assert.throws(() => parseConfig({ ...valid, intake }), (error: unknown) => {
+      assert.match(String(error), /is a fixed column/);
+      return true;
+    });
+  }
+});
+
 test("reviews and max_rounds default to one code review over three rounds", () => {
   const config = parseConfig({
     ...valid,

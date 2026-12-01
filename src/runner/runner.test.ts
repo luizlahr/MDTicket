@@ -32,6 +32,7 @@ interface Harness {
   calls(): Promise<FakeCall[]>;
   job(id: string): Promise<JobState>;
   board(): Promise<BoardDto>;
+  stream(): Promise<BoardDto>;
   phase(id: string): Promise<string>;
   delivered(id: string): Promise<string>;
   restart(): Promise<void>;
@@ -55,6 +56,7 @@ async function harness(t: TestContext, config = CONFIG): Promise<Harness> {
     root,
     phase,
     board: async () => (await (await fetch(`${server.url}/api/board`)).json()) as BoardDto,
+    stream: () => firstFrame(server.url),
     delivered: (id) =>
       until(`${id} to be delivered`, async () => {
         const at = await phase(id);
@@ -81,6 +83,20 @@ async function harness(t: TestContext, config = CONFIG): Promise<Harness> {
       server = await startServer({ root, port: 0, runner: true });
     },
   };
+}
+
+/** The snapshot the board stream sends on connect. */
+async function firstFrame(url: string): Promise<BoardDto> {
+  const response = await fetch(`${url}/api/stream`, { signal: AbortSignal.timeout(10_000) });
+  assert.ok(response.body);
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for await (const chunk of response.body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    const end = buffer.indexOf("\n\n");
+    if (end !== -1) return JSON.parse(buffer.slice(0, end).replace("data: ", "")) as BoardDto;
+  }
+  return assert.fail("the stream ended before its first snapshot");
 }
 
 async function until<T>(label: string, probe: () => Promise<T | false | undefined>): Promise<T> {
@@ -216,6 +232,7 @@ test("max_parallel holds further runs in a queue until a slot frees", async (t) 
   assert.deepEqual((await h.calls()).map((c) => c.id), ["MDT-1"]);
   assert.equal((await h.job("MDT-2")).status, "idle");
   assert.deepEqual((await h.board()).queue, ["MDT-2"], "the waiting ticket is in the snapshot's queue");
+  assert.deepEqual((await h.stream()).queue, ["MDT-2"], "and in the snapshot the board stream sends");
 
   await h.release("go-MDT-1");
   await until("the queued run", async () => (await h.calls()).length === 2);

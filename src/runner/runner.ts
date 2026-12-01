@@ -161,7 +161,7 @@ export function startRunner({ root, env = process.env, onQueue }: RunnerOptions)
       const { id, phase } = ticket.meta;
       if (wantsDelivery(board.config, ticket) && !delivered.has(id) && !slots.has(id)) {
         delivered.add(id);
-        chore(id, () => deliver({ root, ghBin, env }, ticket));
+        chore(id, () => deliverRun(id));
       } else if (phase === DONE && !swept.has(id)) {
         swept.add(id);
         chore(id, () => removeCleanWorktree(root, id));
@@ -179,6 +179,14 @@ export function startRunner({ root, env = process.env, onQueue }: RunnerOptions)
       launches.add(launch);
     }
     announceQueue();
+  }
+
+  /** Delivers the ticket as it is now, in case it moved while this errand waited its turn. */
+  async function deliverRun(id: TicketId): Promise<void> {
+    const board = await loadBoard(root);
+    const ticket = board.tickets.find((t) => t.meta.id === id);
+    if (ticket === undefined || closing || !wantsDelivery(board.config, ticket)) return;
+    await deliver({ root, ghBin, env }, ticket);
   }
 
   /** Runs one git-backed errand per ticket at a time, in line behind every other git command. */

@@ -52,11 +52,14 @@ Rate honestly: low and medium merge on their own once the reviews pass, high and
 
 function reviewStep(id: TicketId, reviews: readonly ReviewSpec[], maxRounds: number): string {
   const rounds = maxRounds === 1 ? "1 round" : `${maxRounds} rounds`;
-  return `Review the committed work. Run each review below as its own subagent with fresh context, in parallel, and record what it finds:
-${reviews.map(({ name, instructions }) => `- ${name}${instructions === undefined ? "" : `: ${instructions}`}`).join("\n")}
-- mdticket event ${id} review_set '{"reviews":[${reviews.map((review) => JSON.stringify(review.name)).join(",")}]}' when the round's reviews start
-- mdticket event ${id} review_result '{"review":${JSON.stringify(reviews[0]?.name ?? "code")},"status":"failed","note":"why"}' for each result, with status success or failed
-When any review fails: mdticket event ${id} round_started, fix what it found, commit again, and rerun every review. Stop after ${rounds} and finish failed.`;
+  return `Review the committed work. Run each of these as its own subagent with fresh context, in parallel:
+${reviews.map(({ name, instructions }) => `   - ${name}${instructions === undefined ? "" : `: ${instructions}`}`).join("\n")}
+
+   Record the round as it goes:
+   - mdticket event ${id} review_set '{"reviews":[${reviews.map((review) => JSON.stringify(review.name)).join(",")}]}' when the reviews start
+   - mdticket event ${id} review_result '{"review":${JSON.stringify(reviews[0]?.name ?? "code")},"status":"failed","note":"why"}' for each one, with status success or failed
+
+   When any review fails: mdticket event ${id} round_started, fix what it found, commit again, and rerun every review. Stop after ${rounds} and finish failed.`;
 }
 
 export function startPrompt({ command, id, ticketFile, context, rate, reviews, maxRounds, delivers }: StartPrompt): string {

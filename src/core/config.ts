@@ -172,6 +172,9 @@ export function parseConfig(input: unknown): Config {
   if (intakeName !== undefined && columns.length > 0 && intake === undefined) {
     problems.push(`intake "${intakeName}" is not one of the columns`);
   }
+  if (intake !== undefined && TAIL.some((tail) => tail.name === intake)) {
+    problems.push(`intake "${intake}" is a fixed column; agents start in one of your own columns`);
+  }
   const flow = parseFlow(input["flow"], problems);
   const settings = parseRunSettings(f);
   const reviews = parseReviews(input["reviews"], problems) ?? DEFAULT_REVIEWS;
