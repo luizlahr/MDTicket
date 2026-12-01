@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { TEMPLATE } from "./init.ts";
-import { joinSections, setSectionText, splitSections } from "./sections.ts";
+import { joinSections, splitSections, withTexts } from "./sections.ts";
 
 const body = (template: string) => template.replace(/^---\n[\s\S]*?\n---\n/, "");
 
@@ -35,12 +35,12 @@ test("a heading inside a code fence is not a section", () => {
 
 test("editing one section leaves the others byte for byte", () => {
   const source = "\n## Description\n\nold\n\n## Notes\n\nkeep  \n";
-  const edited = joinSections(setSectionText(splitSections(source), 0, "new text"));
+  const edited = joinSections(withTexts(splitSections(source), "", ["new text"]));
   assert.equal(edited, "\n## Description\n\nnew text\n\n## Notes\n\nkeep  \n");
 });
 
 test("filling an empty section keeps the next heading on its own line", () => {
-  const edited = joinSections(setSectionText(splitSections("## Tests\n## Notes\n"), 0, "- unit"));
+  const edited = joinSections(withTexts(splitSections("## Tests\n## Notes\n"), "", ["- unit"]));
   assert.equal(edited, "## Tests\n\n- unit\n\n## Notes\n");
   assert.deepEqual(
     splitSections(edited).sections.map((s) => [s.title, s.text]),
@@ -49,4 +49,15 @@ test("filling an empty section keeps the next heading on its own line", () => {
       ["Notes", ""],
     ],
   );
+});
+
+test("text before the first heading is editable and stays above it", () => {
+  const edited = joinSections(withTexts(splitSections("## Description\n\nx\n"), "Summary line", ["x"]));
+  assert.equal(edited, "Summary line\n\n## Description\n\nx\n");
+});
+
+test("a body with no headings is all preamble", () => {
+  const split = splitSections("\nplain notes\n");
+  assert.equal(split.sections.length, 0);
+  assert.equal(joinSections(withTexts(split, "new notes", [])), "\nnew notes\n");
 });

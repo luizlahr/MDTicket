@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { ApiError, api, messageOf } from "./api.ts";
-import { joinBody, splitBody, type EditableBody } from "./body.ts";
+import { joinSections, splitSections, withTexts, type SplitBody } from "../../src/core/sections.ts";
 import { StatusMark } from "./Card.tsx";
 import { ago, describeEvent, usd } from "./format.ts";
 import { CloseIcon, RefreshIcon } from "./icons.tsx";
@@ -15,7 +15,8 @@ interface Draft {
   readonly mode: TicketMode;
   readonly labels: readonly string[];
   readonly depends_on: readonly TicketId[];
-  readonly body: string;
+  readonly preamble: string;
+  readonly sections: readonly string[];
 }
 
 function toDraft({ meta, body }: TicketContentDto): Draft {
@@ -26,15 +27,19 @@ function toDraft({ meta, body }: TicketContentDto): Draft {
     mode: meta.mode,
     labels: meta.labels,
     depends_on: meta.depends_on,
-    body: splitBody(body).text,
+    ...texts(splitSections(body)),
   };
+}
+
+function texts(split: SplitBody): Pick<Draft, "preamble" | "sections"> {
+  return { preamble: split.preamble.text, sections: split.sections.map((s) => s.text) };
 }
 
 function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((value, i) => value === b[i]);
 }
 
-function changes(base: Draft, draft: Draft, baseBody: EditableBody): { readonly meta: TicketPatch; readonly body?: string } {
+function changes(base: Draft, draft: Draft, baseBody: SplitBody): { readonly meta: TicketPatch; readonly body?: string } {
   const priority = draft.priority.trim();
   const meta: TicketPatch = {
     ...(draft.title !== base.title && { title: draft.title.trim() }),
@@ -44,7 +49,36 @@ function changes(base: Draft, draft: Draft, baseBody: EditableBody): { readonly 
     ...(!sameList(draft.labels, base.labels) && { labels: draft.labels }),
     ...(!sameList(draft.depends_on, base.depends_on) && { depends_on: draft.depends_on }),
   };
-  return draft.body === base.body ? { meta } : { meta, body: joinBody(baseBody, draft.body) };
+  const bodyChanged = draft.preamble !== base.preamble || !sameList(draft.sections, base.sections);
+  return bodyChanged ? { meta, body: joinSections(withTexts(baseBody, draft.preamble, draft.sections)) } : { meta };
+}
+
+function SectionField({ title, text, preview, onChange }: {
+  readonly title: string;
+  readonly text: string;
+  readonly preview: boolean;
+  readonly onChange: (text: string) => void;
+}) {
+  return (
+    <div className="field section-field">
+      <span>{title}</span>
+      {preview ? (
+        text.trim() === "" ? (
+          <p className="section-empty">Empty</p>
+        ) : (
+          <div className="markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
+        )
+      ) : (
+        <textarea
+          aria-label={title}
+          value={text}
+          rows={Math.min(16, Math.max(3, text.split("\n").length + 1))}
+          spellCheck
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </div>
+  );
 }
 
 function ChipInput<T extends string>({ label, values, parse, placeholder, suggestions = [], onChange }: {
@@ -236,7 +270,8 @@ function Editor({ ticket, ticketIds, now, onClose, onStop }: Omit<PanelProps, "i
   const [preview, setPreview] = useState(false);
 
   const baseDraft = useMemo(() => toDraft(base), [base]);
-  const pending = changes(baseDraft, draft, splitBody(base.body));
+  const baseSplit = useMemo(() => splitSections(base.body), [base.body]);
+  const pending = changes(baseDraft, draft, baseSplit);
   const dirty = Object.keys(pending.meta).length > 0 || pending.body !== undefined;
   const newerOnDisk = ticket.mtimeMs > base.mtimeMs;
 
@@ -387,29 +422,34 @@ function Editor({ ticket, ticketIds, now, onClose, onStop }: Omit<PanelProps, "i
           />
         </div>
 
-        <div className="field">
-          <div className="body-head">
-            <span>Description</span>
-            <div className="segmented" role="group" aria-label="Body view">
-              <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
-                Write
-              </button>
-              <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
-                Preview
-              </button>
-            </div>
+        <div className="body-head">
+          <span>Content</span>
+          <div className="segmented" role="group" aria-label="Content view">
+            <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
+              Write
+            </button>
+            <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
+              Preview
+            </button>
           </div>
-          {preview ? (
-            <div className="markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(draft.body) }} />
-          ) : (
-            <textarea
-              aria-label="Description"
-              value={draft.body}
-              spellCheck
-              onChange={(event) => edit({ body: event.target.value })}
-            />
-          )}
         </div>
+        {baseSplit.sections.length === 0 || draft.preamble !== "" ? (
+          <SectionField
+            title={baseSplit.sections.length === 0 ? "Description" : "Summary"}
+            text={draft.preamble}
+            preview={preview}
+            onChange={(preamble) => edit({ preamble })}
+          />
+        ) : null}
+        {baseSplit.sections.map((section, i) => (
+          <SectionField
+            key={`${i}:${section.title}`}
+            title={section.title}
+            text={draft.sections[i] ?? ""}
+            preview={preview}
+            onChange={(text) => edit({ sections: draft.sections.map((t, j) => (j === i ? text : t)) })}
+          />
+        ))}
 
         <div className="save-bar">
           <button type="submit" className="button primary" disabled={!canSave}>

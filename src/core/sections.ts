@@ -58,11 +58,15 @@ export function joinSections(split: SplitBody): string {
   );
 }
 
-export function setSectionText(split: SplitBody, index: number, text: string): SplitBody {
+export function withTexts(split: SplitBody, preamble: string, texts: readonly string[]): SplitBody {
+  const hasSections = split.sections.length > 0;
+  const preambleTrail =
+    preamble !== "" && hasSections && !split.preamble.trail.includes("\n") ? "\n\n" : split.preamble.trail;
   return {
-    ...split,
+    preamble: { ...split.preamble, text: preamble, trail: preambleTrail },
     sections: split.sections.map((s, i) => {
-      if (i !== index) return s;
+      const text = texts[i] ?? s.text;
+      if (text === s.text) return s;
       const followed = i < split.sections.length - 1;
       const trail = text !== "" && followed && !s.trail.includes("\n") ? "\n\n" : s.trail;
       const lead = text !== "" && s.lead === "" ? "\n" : s.lead;
