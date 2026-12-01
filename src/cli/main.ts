@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
-import { loadBoard, moveTicket, recordEvent, type BoardTicket } from "../core/board.ts";
+import { loadBoard, moveTicket, recordEvent } from "../core/board.ts";
 import { parseConfig } from "../core/config.ts";
 import { initProject } from "../core/init.ts";
 import { EVENT_TYPES, parseEvent, type JobEventInput } from "../core/jobs.ts";
 import { MdtError, isRecord } from "../core/parse.ts";
 import { resolveRoot } from "../core/root.ts";
 import { createTicket, isTicketKind, parseTicketId, TICKET_KINDS } from "../core/ticket.ts";
-import type { IssuesRoot } from "../core/types.ts";
+import type { BoardTicket, IssuesRoot } from "../core/types.ts";
 
 interface Command {
   readonly usage: string;

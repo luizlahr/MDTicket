@@ -49,6 +49,13 @@ export interface Ticket {
   readonly body: string;
 }
 
+export type MetaPatch = { readonly [K in Exclude<keyof TicketMeta, "id" | "created" | "updated">]?: TicketMeta[K] | null };
+
+export interface TicketFile extends Ticket {
+  readonly path: string;
+  readonly mtimeMs: number;
+}
+
 export type RunStatus = "idle" | "working" | "waiting" | "failed" | "success";
 export type ReviewStatus = "pending" | "running" | "failed" | "success";
 
@@ -78,4 +85,20 @@ export interface JobState {
   readonly flow?: string;
   readonly reviewsByRound: ReadonlyMap<number, readonly Review[]>;
   readonly events: readonly JobEvent[];
+}
+
+export interface BoardTicket extends TicketFile {
+  readonly job: JobState;
+  readonly blockedBy: readonly TicketId[];
+}
+
+export interface InvalidTicket {
+  readonly id: TicketId;
+  readonly error: string;
+}
+
+export interface Board {
+  readonly config: Config;
+  readonly tickets: readonly BoardTicket[];
+  readonly invalid: readonly InvalidTicket[];
 }

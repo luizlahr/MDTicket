@@ -1,21 +1,8 @@
 import { loadConfig } from "./config.ts";
 import { appendEvent, fold, readEvents, type JobEventInput } from "./jobs.ts";
 import { MdtError } from "./parse.ts";
-import { listTicketIds, readTicket, requireTicket, updateTicket, type TicketFile } from "./ticket.ts";
-import type { Config, IssuesRoot, JobState, TicketId } from "./types.ts";
-
-export type BoardTicket = TicketFile & { readonly job: JobState; readonly blockedBy: readonly TicketId[] };
-
-export interface InvalidTicket {
-  readonly id: TicketId;
-  readonly error: string;
-}
-
-export interface Board {
-  readonly config: Config;
-  readonly tickets: readonly BoardTicket[];
-  readonly invalid: readonly InvalidTicket[];
-}
+import { listTicketIds, readTicket, requireTicket, updateTicket } from "./ticket.ts";
+import type { Board, Config, InvalidTicket, IssuesRoot, JobState, TicketFile, TicketId } from "./types.ts";
 
 async function loadEntry(root: IssuesRoot, id: TicketId): Promise<(TicketFile & { readonly job: JobState }) | InvalidTicket> {
   try {

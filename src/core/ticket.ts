@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import YAML, { isScalar, type Document } from "yaml";
 import { isPhaseName, loadConfig } from "./config.ts";
 import { MdtError, fields, isErrnoCode, isNonEmptyString, isRecord, isNonEmptyStringArray, isTimestamp, oneOf } from "./parse.ts";
-import type { IssuesRoot, Ticket, TicketId, TicketKind, TicketMeta, TicketMode } from "./types.ts";
+import type { IssuesRoot, MetaPatch, Ticket, TicketFile, TicketId, TicketKind, TicketMeta, TicketMode } from "./types.ts";
 
 export const TICKET_KINDS = ["task", "bug", "spike", "sprint"] as const satisfies readonly TicketKind[];
 const TICKET_MODES = ["agent", "manual"] as const satisfies readonly TicketMode[];
@@ -33,9 +33,7 @@ export function parseTicketId(value: string): TicketId {
 }
 
 type FieldPatch = { readonly [K in keyof TicketMeta]?: TicketMeta[K] | null };
-export type MetaPatch = Omit<FieldPatch, "id" | "created" | "updated">;
 export type NewTicket = Omit<MetaPatch, "phase"> & { readonly title: string };
-export type TicketFile = Ticket & { readonly path: string; readonly mtimeMs: number };
 
 function parseMeta(input: unknown, where: string): TicketMeta {
   if (!isRecord(input)) throw new MdtError("invalid_ticket", `${where}: frontmatter must be a YAML mapping`);

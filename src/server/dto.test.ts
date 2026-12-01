@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { loadBoard } from "../core/board.ts";
+import { appendEvent } from "../core/jobs.ts";
+import { createTicket, parseTicketId, updateTicket } from "../core/ticket.ts";
+import { tempProject } from "../test/project.ts";
+import { ACTIVITY_LIMIT, toDto, type TicketDto } from "./dto.ts";
+
+const MDT1 = parseTicketId("MDT-1");
+const MDT2 = parseTicketId("MDT-2");
+
+function find(tickets: readonly TicketDto[], id: string): TicketDto {
+  const ticket = tickets.find((t) => t.meta.id === id);
+  assert.ok(ticket, `${id} is on the board`);
+  return ticket;
+}
+
+test("toDto is plain JSON with reviews per round, newest activity first, and no file paths", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "Reviewed" });
+  await appendEvent(root, MDT1, { type: "run_started", flow: "/poteto-mode", session: "s1", t: "2026-01-01T00:00:00.000Z" });
+  await appendEvent(root, MDT1, { type: "review_set", reviews: ["api", "security"], t: "2026-01-01T00:01:00.000Z" });
+  await appendEvent(root, MDT1, { type: "review_result", review: "api", status: "failed", note: "no 401 test", t: "2026-01-01T00:02:00.000Z" });
+  await appendEvent(root, MDT1, { type: "round_started", t: "2026-01-01T00:03:00.000Z" });
+  await appendEvent(root, MDT1, { type: "review_set", reviews: ["api"], t: "2026-01-01T00:04:00.000Z" });
+
+  const dto = toDto(await loadBoard(root));
+
+  assert.deepEqual(JSON.parse(JSON.stringify(dto)), dto);
+  const ticket = find(dto.tickets, "MDT-1");
+  assert.equal("path" in ticket, false);
+  assert.deepEqual(ticket.job, {
+    status: "working",
+    round: 2,
+    session: "s1",
+    flow: "/poteto-mode",
+    reviews: [
+      {
+        round: 1,
+        reviews: [
+          { name: "api", status: "failed", note: "no 401 test" },
+          { name: "security", status: "pending" },
+        ],
+      },
+      { round: 2, reviews: [{ name: "api", status: "pending" }] },
+    ],
+    activity: [
+      { type: "review_set", reviews: ["api"], t: "2026-01-01T00:04:00.000Z" },
+      { type: "round_started", t: "2026-01-01T00:03:00.000Z" },
+      { type: "review_result", review: "api", status: "failed", note: "no 401 test", t: "2026-01-01T00:02:00.000Z" },
+      { type: "review_set", reviews: ["api", "security"], t: "2026-01-01T00:01:00.000Z" },
+      { type: "run_started", flow: "/poteto-mode", session: "s1", t: "2026-01-01T00:00:00.000Z" },
+    ],
+  });
+});
+
+test("activity keeps only the most recent events", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "Chatty" });
+  for (let i = 0; i < ACTIVITY_LIMIT + 5; i += 1) await appendEvent(root, MDT1, { type: "note", text: `note ${i}` });
+
+  const { activity } = find(toDto(await loadBoard(root)).tickets, "MDT-1").job;
+  const texts = activity.map((e) => (e.type === "note" ? e.text : e.type));
+
+  assert.equal(texts.length, ACTIVITY_LIMIT);
+  assert.equal(texts[0], `note ${ACTIVITY_LIMIT + 4}`);
+  assert.equal(texts.at(-1), "note 5");
+});
+
+test("statusNote is the latest flag note while waiting and the finish note once finished", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "Flagged" });
+  await createTicket(root, { title: "Failed" });
+  await appendEvent(root, MDT1, { type: "run_started", flow: "/f" });
+  await appendEvent(root, MDT1, { type: "flagged", note: "old question" });
+  await appendEvent(root, MDT1, { type: "unflagged", by: "human" });
+  await appendEvent(root, MDT1, { type: "flagged", note: "which queue library?" });
+  await appendEvent(root, MDT1, { type: "note", text: "waiting" });
+  await appendEvent(root, MDT2, { type: "run_started", flow: "/f" });
+  await appendEvent(root, MDT2, { type: "run_finished", status: "failed", note: "3 tests red" });
+
+  const before = toDto(await loadBoard(root));
+  assert.equal(find(before.tickets, "MDT-1").job.statusNote, "which queue library?");
+  assert.equal(find(before.tickets, "MDT-2").job.statusNote, "3 tests red");
+
+  await appendEvent(root, MDT1, { type: "unflagged", by: "human" });
+  await appendEvent(root, MDT2, { type: "round_started" });
+  const after = toDto(await loadBoard(root));
+  assert.equal("statusNote" in find(after.tickets, "MDT-1").job, false);
+  assert.equal("statusNote" in find(after.tickets, "MDT-2").job, false);
+});
+
+test("tickets are ordered by rank, then by id number, with unranked tickets last", async () => {
+  const { root } = await tempProject();
+  for (let i = 1; i <= 11; i += 1) await createTicket(root, { title: `T${i}` });
+  await updateTicket(root, parseTicketId("MDT-7"), { meta: { rank: 2 } });
+  await updateTicket(root, parseTicketId("MDT-11"), { meta: { rank: 1 } });
+  await updateTicket(root, MDT2, { meta: { rank: 2 } });
+
+  const ids = toDto(await loadBoard(root)).tickets.map((t) => t.meta.id);
+
+  assert.deepEqual(ids, ["MDT-11", "MDT-2", "MDT-7", "MDT-1", "MDT-3", "MDT-4", "MDT-5", "MDT-6", "MDT-8", "MDT-9", "MDT-10"]);
+});
