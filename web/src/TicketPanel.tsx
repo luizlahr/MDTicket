@@ -1,0 +1,349 @@
+import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { ApiError, api, messageOf } from "./api.ts";
+import { StatusMark } from "./Card.tsx";
+import { ago, describeEvent } from "./format.ts";
+import { CloseIcon, RefreshIcon } from "./icons.tsx";
+import { renderMarkdown } from "./markdown.ts";
+import { type TicketContentDto, type TicketDto, type TicketId, type TicketKind, type TicketMode, type TicketPatch } from "./model.ts";
+import { KINDS, KIND_LABEL, MODES, MODE_LABEL, RUN_STATUS } from "./status.ts";
+
+interface Draft {
+  readonly title: string;
+  readonly kind: TicketKind;
+  readonly priority: string;
+  readonly mode: TicketMode;
+  readonly labels: readonly string[];
+  readonly depends_on: readonly TicketId[];
+  readonly body: string;
+}
+
+function toDraft({ meta, body }: TicketContentDto): Draft {
+  return {
+    title: meta.title,
+    kind: meta.kind,
+    priority: meta.priority ?? "",
+    mode: meta.mode,
+    labels: meta.labels,
+    depends_on: meta.depends_on,
+    body,
+  };
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
+}
+
+function changes(base: Draft, draft: Draft): { readonly meta: TicketPatch; readonly body?: string } {
+  const priority = draft.priority.trim();
+  const meta: TicketPatch = {
+    ...(draft.title !== base.title && { title: draft.title.trim() }),
+    ...(draft.kind !== base.kind && { kind: draft.kind }),
+    ...(priority !== base.priority && { priority: priority === "" ? null : priority }),
+    ...(draft.mode !== base.mode && { mode: draft.mode }),
+    ...(!sameList(draft.labels, base.labels) && { labels: draft.labels }),
+    ...(!sameList(draft.depends_on, base.depends_on) && { depends_on: draft.depends_on }),
+  };
+  return draft.body === base.body ? { meta } : { meta, body: draft.body };
+}
+
+function ChipInput<T extends string>({ label, values, parse, placeholder, suggestions = [], onChange }: {
+  readonly label: string;
+  readonly values: readonly T[];
+  readonly parse: (raw: string) => T | undefined;
+  readonly placeholder: string;
+  readonly suggestions?: readonly string[];
+  readonly onChange: (values: readonly T[]) => void;
+}) {
+  const listId = useId();
+  const [text, setText] = useState("");
+  const [invalid, setInvalid] = useState(false);
+  const commit = () => {
+    const raw = text.trim();
+    if (raw === "") return;
+    const value = parse(raw);
+    if (value === undefined) return setInvalid(true);
+    if (!values.includes(value)) onChange([...values, value]);
+    setText("");
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter" || event.key === ",") {
+      event.preventDefault();
+      commit();
+    } else if (event.key === "Backspace" && text === "" && values.length > 0) {
+      onChange(values.slice(0, -1));
+    }
+  };
+  return (
+    <div className="chips" data-invalid={invalid}>
+      {values.map((value) => (
+        <span key={value} className="chip">
+          {value}
+          <button type="button" aria-label={`Remove ${value}`} onClick={() => onChange(values.filter((v) => v !== value))}>
+            <CloseIcon />
+          </button>
+        </span>
+      ))}
+      <input
+        aria-label={label}
+        aria-invalid={invalid}
+        list={suggestions.length > 0 ? listId : undefined}
+        value={text}
+        placeholder={placeholder}
+        onChange={(event) => {
+          setText(event.target.value);
+          setInvalid(false);
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={commit}
+      />
+      {suggestions.length > 0 ? (
+        <datalist id={listId}>
+          {suggestions.map((suggestion) => (
+            <option key={suggestion} value={suggestion} />
+          ))}
+        </datalist>
+      ) : null}
+    </div>
+  );
+}
+
+function Activity({ ticket, now }: { readonly ticket: TicketDto; readonly now: number }) {
+  const { activity } = ticket.job;
+  if (activity.length === 0) return <p className="muted">No agent activity yet.</p>;
+  return (
+    <ol className="activity">
+      {activity.map((event, index) => (
+        <li key={`${event.t}-${index}`} data-type={event.type}>
+          <time dateTime={event.t} title={new Date(event.t).toLocaleString()}>
+            {ago(event.t, now)}
+          </time>
+          <span>{describeEvent(event)}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+interface PanelProps {
+  readonly id: TicketId;
+  readonly ticket: TicketDto | undefined;
+  readonly ticketIds: readonly TicketId[];
+  readonly now: number;
+  readonly onClose: () => void;
+}
+
+export function TicketPanel({ id, ticket, ticketIds, now, onClose }: PanelProps) {
+  if (ticket === undefined) {
+    return (
+      <aside className="panel" aria-label={`Ticket ${id}`}>
+        <div className="panel-head">
+          <span className="panel-id">{id}</span>
+          <span className="spacer" />
+          <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        </div>
+        <p className="panel-empty">{id} is not on the board.</p>
+      </aside>
+    );
+  }
+  return <Editor key={ticket.meta.id} ticket={ticket} ticketIds={ticketIds} now={now} onClose={onClose} />;
+}
+
+function Editor({ ticket, ticketIds, now, onClose }: Omit<PanelProps, "id" | "ticket"> & { readonly ticket: TicketDto }) {
+  const [base, setBase] = useState<TicketContentDto>(ticket);
+  const [draft, setDraft] = useState(() => toDraft(ticket));
+  const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const [error, setError] = useState<string>();
+  const [preview, setPreview] = useState(false);
+
+  const baseDraft = useMemo(() => toDraft(base), [base]);
+  const pending = changes(baseDraft, draft);
+  const dirty = Object.keys(pending.meta).length > 0 || pending.body !== undefined;
+  const newerOnDisk = ticket.mtimeMs > base.mtimeMs;
+
+  if (newerOnDisk && !dirty && !saving) {
+    setBase(ticket);
+    setDraft(toDraft(ticket));
+    setRefused(false);
+  }
+  const conflict = !saving && (refused || (newerOnDisk && dirty));
+
+  const edit = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }));
+  const reload = () => {
+    setBase(ticket);
+    setDraft(toDraft(ticket));
+    setRefused(false);
+    setError(undefined);
+  };
+  const close = () => {
+    if (!dirty || window.confirm(`Discard your unsaved changes to ${ticket.meta.id}?`)) onClose();
+  };
+  const canSave = dirty && !saving && draft.title.trim() !== "";
+  const save = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    setError(undefined);
+    try {
+      const saved = await api.update(ticket.meta.id, { ...pending, expectedMtimeMs: base.mtimeMs });
+      setBase(saved);
+      setDraft(toDraft(saved));
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.code === "stale_write") setRefused(true);
+      else setError(messageOf(failure));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape") close();
+    if (event.key === "s" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      void save();
+    }
+  };
+
+  const { meta, job, blockedBy } = ticket;
+  const look = RUN_STATUS[job.status];
+  const dependable = ticketIds.filter((id) => id !== meta.id);
+  return (
+    <aside className="panel" aria-label={`Ticket ${meta.id}`} onKeyDown={onKeyDown}>
+      <div className="panel-head">
+        <StatusMark status={job.status} mode={meta.mode} />
+        <span className="panel-id">{meta.id}</span>
+        <span className="panel-meta" data-tone={look.tone}>
+          {look.label}
+        </span>
+        <span className="panel-meta">in {meta.phase}</span>
+        {job.round > 0 ? <span className="panel-meta">round {job.round}</span> : null}
+        <span className="spacer" />
+        <button type="button" className="icon-button" aria-label="Close" onClick={close}>
+          <CloseIcon />
+        </button>
+      </div>
+
+      {conflict ? (
+        <div className="notice" role="alert">
+          <span>This ticket changed on disk. Reload to see it; your unsaved edits will be discarded.</span>
+          <button type="button" className="button small" onClick={reload}>
+            <RefreshIcon />
+            Reload
+          </button>
+        </div>
+      ) : null}
+      {job.status === "waiting" && job.statusNote !== undefined ? (
+        <div className="notice flagged">
+          <span>{job.statusNote}</span>
+        </div>
+      ) : null}
+      {blockedBy.length > 0 ? <p className="panel-blocked">Blocked by {blockedBy.join(", ")}</p> : null}
+
+      <form
+        className="panel-body"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}
+      >
+        <input
+          className="title-input"
+          aria-label="Title"
+          value={draft.title}
+          onChange={(event) => edit({ title: event.target.value })}
+        />
+
+        <div className="field-row">
+          <label className="field">
+            <span>Kind</span>
+            <select
+              value={draft.kind}
+              onChange={(event) => edit({ kind: KINDS.find((k) => k === event.target.value) ?? draft.kind })}
+            >
+              {KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {KIND_LABEL[kind]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>Priority</span>
+            <input value={draft.priority} placeholder="None" onChange={(event) => edit({ priority: event.target.value })} />
+          </label>
+          <div className="field">
+            <span>Mode</span>
+            <div className="segmented" role="group" aria-label="Mode">
+              {MODES.map((mode) => (
+                <button key={mode} type="button" aria-pressed={draft.mode === mode} onClick={() => edit({ mode })}>
+                  {MODE_LABEL[mode]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="field">
+          <span>Labels</span>
+          <ChipInput
+            label="Add a label"
+            values={draft.labels}
+            placeholder="Add label"
+            parse={(raw) => raw}
+            onChange={(labels) => edit({ labels })}
+          />
+        </div>
+        <div className="field">
+          <span>Depends on</span>
+          <ChipInput
+            label="Add a ticket this one depends on"
+            values={draft.depends_on}
+            placeholder="Add ticket id"
+            suggestions={dependable}
+            parse={(raw) => dependable.find((id) => id.toLowerCase() === raw.toLowerCase())}
+            onChange={(depends_on) => edit({ depends_on })}
+          />
+        </div>
+
+        <div className="field">
+          <div className="body-head">
+            <span>Description</span>
+            <div className="segmented" role="group" aria-label="Body view">
+              <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
+                Write
+              </button>
+              <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
+                Preview
+              </button>
+            </div>
+          </div>
+          {preview ? (
+            <div className="markdown" dangerouslySetInnerHTML={{ __html: renderMarkdown(draft.body) }} />
+          ) : (
+            <textarea
+              aria-label="Description"
+              value={draft.body}
+              spellCheck
+              onChange={(event) => edit({ body: event.target.value })}
+            />
+          )}
+        </div>
+
+        <div className="save-bar">
+          <button type="submit" className="button primary" disabled={!canSave}>
+            {saving ? "Saving…" : "Save"}
+          </button>
+          <button type="button" className="button" disabled={!dirty || saving} onClick={reload}>
+            Discard changes
+          </button>
+          {error === undefined ? null : <span className="save-error">{error}</span>}
+        </div>
+      </form>
+
+      <section className="panel-activity">
+        <h3>Activity</h3>
+        <Activity ticket={ticket} now={now} />
+      </section>
+    </aside>
+  );
+}
