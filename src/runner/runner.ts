@@ -4,18 +4,17 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import { fileURLToPath } from "node:url";
 import { loadBoard, recordEvent, stopRun } from "../core/board.ts";
 import { runSettings } from "../core/config.ts";
 import { readEvents } from "../core/jobs.ts";
 import { isErrnoCode } from "../core/parse.ts";
 import { ticketPath } from "../core/ticket.ts";
 import type { Board, BoardTicket, Config, IssuesRoot, TicketId } from "../core/types.ts";
+import { CLI_ENTRY } from "../location.ts";
 import { claudeArgs, readStreamLine, resumePrompt, settleEvents, startPrompt, type StreamFacts } from "./claude.ts";
 import { wantsRun, type Want } from "./trigger.ts";
 import { ensureWorktree, worktreePath } from "./worktree.ts";
 
-const CLI = fileURLToPath(new URL("../cli/main.ts", import.meta.url));
 const LOG_LINES = 200;
 const KILL_GRACE_MS = 5_000;
 const NESTED_SESSION_GUARD = "CLAUDECODE";
@@ -64,7 +63,7 @@ async function writeShim(root: IssuesRoot): Promise<string> {
   const path = join(dir, "mdticket");
   const temp = `${path}.${randomUUID()}.tmp`;
   await mkdir(dir, { recursive: true });
-  await writeFile(temp, `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(CLI)} "$@"\n`, { mode: 0o755 });
+  await writeFile(temp, `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(CLI_ENTRY)} "$@"\n`, { mode: 0o755 });
   await rename(temp, path);
   return dir;
 }

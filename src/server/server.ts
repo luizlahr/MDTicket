@@ -2,11 +2,11 @@ import { watch } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 import { loadBoard, moveTicket, recordEvent, stopRun } from "../core/board.ts";
 import { MdtError, fields, isErrnoCode, isFiniteNumber, isNonEmptyString, isNonEmptyStringArray, isRecord, isString } from "../core/parse.ts";
 import { createTicket, isTicketKind, parseTicketId, TICKET_KINDS, updateTicket, type NewTicket, type TicketUpdate } from "../core/ticket.ts";
 import type { Board, IssuesRoot, TicketId } from "../core/types.ts";
+import { WEB_DIR } from "../location.ts";
 import { startRunner, type Runner } from "../runner/runner.ts";
 import {
   toDto,
@@ -30,7 +30,6 @@ export interface RunningServer {
 }
 
 const HOST = "127.0.0.1";
-const WEB_DIST = fileURLToPath(new URL("../../web/dist/", import.meta.url));
 const CHANGE_DELAY_MS = 100;
 const BODY_LIMIT = 1_000_000;
 const NOT_BOARD_STATE = /^(?:\.worktrees(?:\/|$)|\.jobs\/(?:bin(?:\/|$)|[^/]+\.log$))/;
@@ -322,7 +321,7 @@ async function serveStatic(res: ServerResponse, dir: string, pathname: string): 
 
 export async function startServer(options: ServerOptions): Promise<RunningServer> {
   const { root } = options;
-  const staticDir = resolve(options.staticDir ?? WEB_DIST);
+  const staticDir = resolve(options.staticDir ?? WEB_DIR);
   let runner: Runner | undefined;
   const hub = createHub(root, options.runner === true ? (board) => runner?.reconcile(board) : undefined);
   const allowedHosts = new Set<string>();
