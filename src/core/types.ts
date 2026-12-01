@@ -20,7 +20,7 @@ export interface Config {
   readonly prefix: string;
   readonly intake: PhaseName;
   readonly flow: Flow;
-  readonly columns: readonly Column[];
+  readonly columns: readonly [Column, ...Column[]];
 }
 
 export type TicketKind = "task" | "bug" | "spike" | "sprint";

@@ -72,10 +72,11 @@ export function parseConfig(input: unknown): Config {
     problems.push(`intake "${intakeName}" is not one of the columns`);
   }
   const flow = parseFlow(input["flow"], problems);
-  if (problems.length > 0 || prefix === undefined || intake === undefined || flow === undefined) {
+  const [first, ...rest] = columns;
+  if (problems.length > 0 || prefix === undefined || intake === undefined || flow === undefined || first === undefined) {
     throw new MdtError("invalid_config", `invalid config: ${problems.join("; ")}`);
   }
-  return { prefix, flow, intake, columns };
+  return { prefix, flow, intake, columns: [first, ...rest] };
 }
 
 export function stringifyConfig(config: Config): string {
