@@ -2,7 +2,7 @@ import { loadConfig } from "./config.ts";
 import { appendEvent, fold, readEvents, type JobEventInput } from "./jobs.ts";
 import { MdtError } from "./parse.ts";
 import { listTicketIds, readTicket, requireTicket, updateTicket } from "./ticket.ts";
-import type { Board, Config, InvalidTicket, IssuesRoot, JobState, TicketFile, TicketId } from "./types.ts";
+import type { Board, BoardTicket, Config, InvalidTicket, IssuesRoot, JobState, TicketFile, TicketId } from "./types.ts";
 
 async function loadEntry(root: IssuesRoot, id: TicketId): Promise<(TicketFile & { readonly job: JobState }) | InvalidTicket> {
   try {
@@ -28,7 +28,15 @@ export async function loadBoard(root: IssuesRoot): Promise<Board> {
   return { config, tickets, invalid };
 }
 
-function unknownPhase(config: Config, phase: string): MdtError {
+export function findTicket(board: Board, id: TicketId): BoardTicket {
+  const ticket = board.tickets.find((t) => t.meta.id === id);
+  if (ticket !== undefined) return ticket;
+  const invalid = board.invalid.find((t) => t.id === id);
+  if (invalid !== undefined) throw new MdtError("invalid_ticket", invalid.error);
+  throw new MdtError("ticket_not_found", `ticket ${id} does not exist`);
+}
+
+export function unknownPhase(config: Config, phase: string): MdtError {
   const names = config.columns.map((column) => column.name).join(", ");
   return new MdtError("unknown_phase", `"${phase}" is not a column (columns: ${names})`);
 }

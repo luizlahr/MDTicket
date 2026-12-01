@@ -86,7 +86,7 @@ export interface ApiErrorBody {
   readonly message: string;
 }
 
-function statusNote({ status, events }: JobState): string | undefined {
+export function statusNote({ status, events }: JobState): string | undefined {
   switch (status) {
     case "waiting":
       return events.findLast((e) => e.type === "flagged")?.note;

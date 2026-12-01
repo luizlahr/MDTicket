@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
-import { loadBoard, moveTicket, recordEvent } from "../core/board.ts";
+import { findTicket, loadBoard, moveTicket, recordEvent } from "../core/board.ts";
 import { parseConfig } from "../core/config.ts";
 import { initProject } from "../core/init.ts";
 import { EVENT_TYPES, parseEvent, type JobEventInput } from "../core/jobs.ts";
@@ -139,14 +139,7 @@ const commands: Record<string, Command> = {
       const { values, positionals } = parse(args, { json: { type: "boolean" } });
       const [id] = positionals;
       if (id === undefined || positionals.length > 1) throw usageError(this.usage);
-      const ticketId = parseTicketId(id);
-      const board = await loadBoard(await root());
-      const ticket = board.tickets.find((t) => t.meta.id === ticketId);
-      if (ticket === undefined) {
-        const invalid = board.invalid.find((t) => t.id === ticketId);
-        if (invalid !== undefined) throw new MdtError("invalid_ticket", invalid.error);
-        throw new MdtError("ticket_not_found", `ticket ${ticketId} does not exist`);
-      }
+      const ticket = findTicket(await loadBoard(await root()), parseTicketId(id));
       out(values.json === true ? toJson(ticket) : describe(ticket));
     },
   },
@@ -220,6 +213,18 @@ const commands: Record<string, Command> = {
         throw usageError(this.usage);
       }
       await record(id, { type: "run_finished", status, ...(values.note === undefined ? {} : { note: values.note }) });
+    },
+  },
+
+  mcp: {
+    usage: "mcp",
+    async run(args) {
+      if (parse(args, {}).positionals.length > 0) throw usageError(this.usage);
+      const [{ createMcpServer }, { StdioServerTransport }] = await Promise.all([
+        import("../mcp/server.ts"),
+        import("@modelcontextprotocol/sdk/server/stdio.js"),
+      ]);
+      await createMcpServer(root).connect(new StdioServerTransport());
     },
   },
 
