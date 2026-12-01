@@ -55,6 +55,28 @@ test("toDto is plain JSON with reviews per round, newest activity first, and no 
   });
 });
 
+test("the risk, the pull request and the run queue reach the board as they are", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "Delivered" });
+  await createTicket(root, { title: "Waiting for a slot" });
+  await appendEvent(root, MDT1, { type: "run_started", flow: "/poteto-mode" });
+  await appendEvent(root, MDT1, { type: "rated", risk: "low", note: "one file" });
+  await appendEvent(root, MDT1, { type: "run_finished", status: "success" });
+  await appendEvent(root, MDT1, { type: "pr_opened", url: "https://github.com/acme/app/pull/12", number: 12 });
+
+  const open = toDto(await loadBoard(root), [MDT2]);
+  await appendEvent(root, MDT1, { type: "merged" });
+  const merged = toDto(await loadBoard(root));
+
+  assert.deepEqual(open.queue, [MDT2]);
+  assert.deepEqual(merged.queue, []);
+  assert.deepEqual(find(open.tickets, "MDT-1").job.risk, { level: "low", note: "one file" });
+  assert.deepEqual(find(open.tickets, "MDT-1").job.pr, { url: "https://github.com/acme/app/pull/12", number: 12, merged: false });
+  assert.equal(find(merged.tickets, "MDT-1").job.pr?.merged, true);
+  assert.equal("risk" in find(open.tickets, "MDT-2").job, false);
+  assert.equal("pr" in find(open.tickets, "MDT-2").job, false);
+});
+
 test("activity keeps only the most recent events", async () => {
   const { root } = await tempProject();
   await createTicket(root, { title: "Chatty" });

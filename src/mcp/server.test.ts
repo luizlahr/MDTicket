@@ -36,7 +36,7 @@ async function ok(client: Client, name: string, args: Record<string, unknown> = 
 
 interface TicketView {
   readonly meta: { readonly phase: string; readonly kind: string };
-  readonly job: { readonly statusNote?: string; readonly reviews?: unknown };
+  readonly job: { readonly statusNote?: string; readonly reviews?: unknown; readonly risk?: unknown };
   readonly sections: unknown;
 }
 
@@ -74,6 +74,7 @@ test("an agent drives a ticket through the MCP server over stdio", async (t) => 
     "get_ticket",
     "list_tickets",
     "move_ticket",
+    "rate",
     "review_result",
     "set_reviews",
     "start_round",
@@ -110,6 +111,9 @@ test("an agent drives a ticket through the MCP server over stdio", async (t) => 
   assert.equal(withoutUpdated(after.slice(0, -body(after).length)), withoutUpdated(before.slice(0, -body(before).length)));
 
   assert.deepEqual(await ok(client, "add_note", { id: "MDT-1", text: "found the cause" }), { id: "MDT-1", status: "idle", round: 0 });
+  await ok(client, "rate", { id: "MDT-1", level: "medium", note: "touches the session store" });
+  assert.deepEqual((await getTicket(client, "MDT-1")).job.risk, { level: "medium", note: "touches the session store" });
+  assert.match(await fails(client, "rate", { id: "MDT-1", level: "spicy" }), /level/);
   assert.deepEqual(await ok(client, "start_round", { id: "MDT-1" }), { id: "MDT-1", status: "working", round: 1 });
   await ok(client, "set_reviews", { id: "MDT-1", reviews: ["api"] });
   await ok(client, "review_result", { id: "MDT-1", review: "api", status: "success" });

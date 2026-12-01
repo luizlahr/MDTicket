@@ -8,7 +8,9 @@ import type {
   JobEvent,
   JobState,
   MetaPatch,
+  PullRequest,
   Review,
+  Risk,
   RunStatus,
   TicketId,
   TicketKind,
@@ -34,6 +36,8 @@ export interface JobDto {
   readonly session?: string;
   readonly flow?: string;
   readonly model?: string;
+  readonly risk?: Risk;
+  readonly pr?: PullRequest;
   readonly cost: CostDto;
   readonly statusNote?: string;
   readonly reviews: readonly ReviewRoundDto[];
@@ -55,6 +59,8 @@ export interface BoardDto {
   readonly config: Config;
   readonly tickets: readonly TicketDto[];
   readonly invalid: readonly InvalidTicket[];
+  /** Ticket ids that want a run and are waiting for a slot, in line order. */
+  readonly queue: readonly TicketId[];
 }
 
 export interface CreateTicketRequest {
@@ -115,6 +121,8 @@ function jobDto(job: JobState): JobDto {
     ...(job.session === undefined ? {} : { session: job.session }),
     ...(job.flow === undefined ? {} : { flow: job.flow }),
     ...(job.model === undefined ? {} : { model: job.model }),
+    ...(job.risk === undefined ? {} : { risk: job.risk }),
+    ...(job.pr === undefined ? {} : { pr: job.pr }),
     cost: costDto(job.cost),
     ...(note === undefined ? {} : { statusNote: note }),
     reviews: [...job.reviewsByRound]
@@ -135,10 +143,11 @@ function byRankThenId(a: TicketDto, b: TicketDto): number {
   return a.meta.id.localeCompare(b.meta.id, "en", { numeric: true });
 }
 
-export function toDto(board: Board): BoardDto {
+export function toDto(board: Board, queue: readonly TicketId[] = []): BoardDto {
   return {
     config: board.config,
     tickets: board.tickets.map(ticketDto).sort(byRankThenId),
     invalid: board.invalid,
+    queue,
   };
 }

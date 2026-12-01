@@ -4,12 +4,13 @@ import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { findTicket, loadBoard, moveTicket, recordEvent } from "../core/board.ts";
 import { parseConfig } from "../core/config.ts";
 import { initProject } from "../core/init.ts";
-import { EVENT_TYPES, parseEvent, type JobEventInput } from "../core/jobs.ts";
+import { EVENT_TYPES, isRiskLevel, parseEvent, RISK_LEVELS, type JobEventInput } from "../core/jobs.ts";
 import { MdtError, isRecord } from "../core/parse.ts";
 import { resolveRoot } from "../core/root.ts";
 import { createTicket, isTicketKind, parseTicketId, TICKET_KINDS } from "../core/ticket.ts";
 import type { BoardTicket, IssuesRoot } from "../core/types.ts";
 import { validateProject } from "../core/validate.ts";
+import { claimBoard, liveBoardUrl, releaseBoard } from "../server/lock.ts";
 import { startServer } from "../server/server.ts";
 
 interface Command {
@@ -61,6 +62,8 @@ function describe(ticket: BoardTicket): string {
     ...(meta.labels.length > 0 ? [`labels   ${meta.labels.join(", ")}`] : []),
     ...(ticket.blockedBy.length > 0 ? [`blocked  by ${ticket.blockedBy.join(", ")}`] : []),
     ...(flag?.type === "flagged" ? [`flagged  ${flag.note}`] : []),
+    ...(job.risk === undefined ? [] : [`risk     ${job.risk.level}${job.risk.note === undefined ? "" : ` (${job.risk.note})`}`]),
+    ...(job.pr === undefined ? [] : [`pr       ${job.pr.url}${job.pr.merged ? " (merged)" : ""}`]),
     ...(job.cost.total > 0 ? [`cost     $${job.cost.total.toFixed(2)}${job.model === undefined ? "" : ` (${job.model})`}`] : []),
     `file     ${ticket.path}`,
   ];
@@ -226,6 +229,16 @@ const commands: Record<string, Command> = {
     },
   },
 
+  rate: {
+    usage: `rate <id> ${RISK_LEVELS.join("|")} [--note why]`,
+    async run(args) {
+      const { values, positionals } = parse(args, { note: { type: "string" } });
+      const [id, level] = positionals;
+      if (id === undefined || !isRiskLevel(level) || positionals.length > 2) throw usageError(this.usage);
+      await record(id, { type: "rated", risk: level, ...(values.note === undefined ? {} : { note: values.note }) });
+    },
+  },
+
   finish: {
     usage: "finish <id> success|failed [--note text]",
     async run(args) {
@@ -259,8 +272,13 @@ const commands: Record<string, Command> = {
       if (!Number.isInteger(port) || port < 0 || port > 65535) {
         throw new MdtError("invalid_argument", "--port must be a whole number from 0 to 65535");
       }
-      const server = await startServer({ root: await root(), port, runner: true });
+      const issues = await root();
+      const running = await liveBoardUrl(issues);
+      if (running !== undefined) return out(running);
+      const server = await startServer({ root: issues, port, runner: true });
+      await claimBoard(issues, server.url);
       out(server.url);
+      process.once("exit", () => releaseBoard(issues));
       const shutdown = (): void => void server.close().finally(() => process.exit(0));
       process.once("SIGINT", shutdown).once("SIGTERM", shutdown);
     },

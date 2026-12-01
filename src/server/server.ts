@@ -22,6 +22,8 @@ export interface ServerOptions {
   readonly port: number;
   readonly staticDir?: string;
   readonly runner?: boolean;
+  /** Where the snapshot's queue comes from when no runner owns one, as the demo board does. */
+  readonly queue?: () => readonly TicketId[];
 }
 
 export interface RunningServer {
@@ -32,7 +34,7 @@ export interface RunningServer {
 const HOST = "127.0.0.1";
 const CHANGE_DELAY_MS = 100;
 const BODY_LIMIT = 1_000_000;
-const NOT_BOARD_STATE = /^(?:\.worktrees(?:\/|$)|\.jobs\/(?:bin(?:\/|$)|[^/]+\.log$))/;
+const NOT_BOARD_STATE = /^(?:\.worktrees(?:\/|$)|\.jobs\/(?:bin(?:\/|$)|board\.json$|[^/]+\.log$))/;
 
 const HTTP_STATUS: Record<ApiErrorCode, number> = {
   invalid_argument: 400,
@@ -164,12 +166,19 @@ function parseMove(input: unknown): string {
 
 interface Hub {
   subscribe(res: ServerResponse): void;
+  /** Sends a fresh snapshot soon, for a change no file write shows, like the run queue moving. */
+  poke(): void;
   close(): void;
 }
 
-function createHub(root: IssuesRoot, onBoard?: (board: Board) => void): Hub {
+interface HubSources {
+  readonly onBoard?: (board: Board) => void;
+  readonly queue?: () => readonly TicketId[];
+}
+
+function createHub(root: IssuesRoot, { onBoard, queue }: HubSources = {}): Hub {
   const clients = new Set<ServerResponse>();
-  let queue = Promise.resolve();
+  let work = Promise.resolve();
   let lastBroadcast = "";
   let timer: NodeJS.Timeout | undefined;
 
@@ -177,13 +186,13 @@ function createHub(root: IssuesRoot, onBoard?: (board: Board) => void): Hub {
     try {
       const board = await loadBoard(root);
       onBoard?.(board);
-      return `data: ${JSON.stringify(toDto(board))}\n\n`;
+      return `data: ${JSON.stringify(toDto(board, queue?.() ?? []))}\n\n`;
     } catch (error) {
       return `event: failure\ndata: ${JSON.stringify(errorBody(error))}\n\n`;
     }
   };
   const enqueue = (task: () => Promise<void>): void => {
-    queue = queue.then(task).catch((error: unknown) => void errorBody(error));
+    work = work.then(task).catch((error: unknown) => void errorBody(error));
   };
   const broadcast = (): void => {
     timer = undefined;
@@ -213,6 +222,9 @@ function createHub(root: IssuesRoot, onBoard?: (board: Board) => void): Hub {
         if (clients.has(res)) res.write(first);
       });
     },
+    poke() {
+      timer ??= setTimeout(broadcast, CHANGE_DELAY_MS);
+    },
     close() {
       watcher.close();
       clearTimeout(timer);
@@ -228,6 +240,7 @@ interface Exchange {
   readonly root: IssuesRoot;
   readonly hub: Hub;
   readonly runner: Runner | undefined;
+  readonly queue: () => readonly TicketId[];
   readonly req: IncomingMessage;
   readonly res: ServerResponse;
   readonly params: Params;
@@ -248,7 +261,7 @@ function idParam(params: Params): TicketId {
 }
 
 const ROUTES: readonly Route[] = [
-  route("GET", "/api/board", async ({ root, res }) => sendJson(res, 200, toDto(await loadBoard(root)))),
+  route("GET", "/api/board", async ({ root, queue, res }) => sendJson(res, 200, toDto(await loadBoard(root), queue()))),
   route("GET", "/api/stream", ({ hub, res }) => hub.subscribe(res)),
   route("POST", "/api/tickets", async ({ root, req, res }) => {
     const ticket = await createTicket(root, parseCreate(await readJson(req)));
@@ -323,7 +336,11 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const { root } = options;
   const staticDir = resolve(options.staticDir ?? WEB_DIR);
   let runner: Runner | undefined;
-  const hub = createHub(root, options.runner === true ? (board) => runner?.reconcile(board) : undefined);
+  const queue = options.runner === true ? () => runner?.queue() ?? [] : (options.queue ?? (() => []));
+  const hub = createHub(root, {
+    queue,
+    ...(options.runner === true ? { onBoard: (board: Board) => runner?.reconcile(board) } : {}),
+  });
   const allowedHosts = new Set<string>();
 
   const handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -342,7 +359,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
       if (method !== "GET" && !isJsonRequest(req)) {
         throw new HttpError("unsupported_media_type", "send the request with Content-Type: application/json");
       }
-      await found.route.handle({ root, hub, runner, req, res, params: found.params });
+      await found.route.handle({ root, hub, runner, queue, req, res, params: found.params });
       if (method !== "GET") runner?.refresh();
     } catch (error) {
       if (res.headersSent) {
@@ -371,7 +388,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const address = server.address();
   const port = typeof address === "object" && address !== null ? address.port : options.port;
   allowedHosts.add(`${HOST}:${port}`).add(`localhost:${port}`);
-  if (options.runner === true) runner = startRunner({ root });
+  if (options.runner === true) runner = startRunner({ root, onQueue: () => hub.poke() });
 
   return {
     url: `http://${HOST}:${port}`,

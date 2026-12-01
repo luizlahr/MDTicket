@@ -3,7 +3,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import pkg from "../../package.json" with { type: "json" };
 import { findTicket, loadBoard, moveTicket, recordEvent, unknownPhase } from "../core/board.ts";
-import { parseEvent } from "../core/jobs.ts";
+import { parseEvent, RISK_LEVELS } from "../core/jobs.ts";
 import { MdtError } from "../core/parse.ts";
 import { splitSections } from "../core/sections.ts";
 import { createTicket, parseTicketId, TICKET_KINDS, updateSections } from "../core/ticket.ts";
@@ -74,6 +74,8 @@ const TOOLS = {
           status: job.status,
           round: job.round,
           ...(job.model === undefined ? {} : { model: job.model }),
+          ...(job.risk === undefined ? {} : { risk: job.risk }),
+          ...(job.pr === undefined ? {} : { pr: job.pr }),
           cost_usd: job.cost.total,
           ...(note === undefined ? {} : { statusNote: note }),
           ...(reviews.length === 0 ? {} : { reviews }),
@@ -125,6 +127,13 @@ const TOOLS = {
     "Log a short progress note on the ticket's activity feed. Call it when you finish a step or find something the human should know.",
     { id, text: z.string() },
     (root, args) => record(root, args.id, { type: "note", text: args.text }),
+  ),
+
+  rate: tool(
+    "Rate how risky this ticket's change is, before you change anything. low: contained change, easy to verify, nothing sensitive. medium: several files or behaviours, or shared code. high: data, money, auth, permissions, migrations, concurrency, CI or deploy config, new dependencies, on-disk formats, or anything hard to undo. extreme: production data or infrastructure, security boundaries, irreversible or bulk destructive changes. low and medium are squash-merged for you once the reviews pass; high and extreme leave the pull request open for a human.",
+    { id, level: z.enum(RISK_LEVELS), note: z.string().optional().describe("Why it is rated that way") },
+    (root, args) =>
+      record(root, args.id, { type: "rated", risk: args.level, ...(args.note === undefined ? {} : { note: args.note }) }),
   ),
 
   flag: tool(

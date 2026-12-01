@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -66,18 +67,22 @@ test("a ticket goes through the whole lifecycle from the CLI", async () => {
   assert.equal((await show(cwd, "MDT-1")).job.status, "working");
   await ok(cwd, "note", "MDT-1", "tests added");
 
+  assert.match(await ok(cwd, "rate", "MDT-1", "low", "--note", "one file"), /^MDT-1 working \(round 1\)$/);
+  assert.match(await userError(cwd, "rate", "MDT-1", "spicy"), /usage: mdticket rate/);
+
   await ok(cwd, "finish", "MDT-1", "success");
   const finished = await show(cwd, "MDT-1");
-  assert.equal(finished.meta.phase, "review");
+  assert.equal(finished.meta.phase, "todo", "the runner delivers the last agent column instead of advancing it");
   assert.equal(finished.job.status, "success");
   assert.equal(finished.job.round, 1);
+  assert.match(await ok(cwd, "show", "MDT-1"), /^risk {5}low \(one file\)$/m);
 
   const board = JSON.parse(await ok(cwd, "list", "--json"));
   assert.deepEqual(
     board.tickets.map((t: { meta: { id: string } }) => t.meta.id),
     ["MDT-1"],
   );
-  assert.match(await ok(cwd, "list"), /^MDT-1\s+review\s+success\s+r1\s+Fix login$/);
+  assert.match(await ok(cwd, "list"), /^MDT-1\s+todo\s+success\s+r1\s+Fix login$/);
 });
 
 test("user errors exit 1 with one line on stderr", async () => {
@@ -136,5 +141,22 @@ test("serve prints the board URL and serves the project's tickets", async (t) =>
     board.tickets.map((t: { meta: { title: string } }) => t.meta.title),
     ["Served"],
   );
+  assert.deepEqual(board.queue, []);
   assert.match(await userError(cwd, "serve", "--port", "http"), /--port/);
+
+  const claim = JSON.parse(await readFile(join(cwd, ".issues", ".jobs", "board.json"), "utf8"));
+  assert.deepEqual(claim, { pid: child.pid, url });
+  assert.equal(await ok(cwd, "serve", "--port", "0"), url, "a second serve finds the live board and exits 0");
+
+  child.kill("SIGTERM");
+  await once(child, "exit");
+  assert.equal(existsSync(join(cwd, ".issues", ".jobs", "board.json")), false, "the board file is cleaned up on exit");
+  const second = await realpath(await mkdtemp(join(tmpdir(), "mdt-cli-")));
+  await ok(second, "init", "--prefix", "MDT");
+  await mkdir(join(second, ".issues", ".jobs"), { recursive: true });
+  await writeFile(join(second, ".issues", ".jobs", "board.json"), JSON.stringify({ pid: child.pid, url }));
+  const replacement = spawn(process.execPath, [MAIN, "serve", "--port", "0"], { cwd: second, env });
+  t.after(() => replacement.kill());
+  const fresh = String((await once(replacement.stdout, "data"))[0]).trim();
+  assert.notEqual(fresh, url, "a stale board file is replaced");
 });

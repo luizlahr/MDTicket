@@ -36,7 +36,7 @@ test("a copy of the plugin outside the repo installs, serves the board, runs age
   const mdticket = async (...args: string[]): Promise<string> => (await run(bin, args, { cwd: project, env })).stdout.trim();
 
   await writeFile(join(fake, "claude"), `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' "$@"\n`, { mode: 0o755 });
-  await writeFile(join(fake, "MDT-1.json"), JSON.stringify([{ note: "ran through the bundle", finish: "success" }] satisfies FakeStep[]));
+  await writeFile(join(fake, "MDT-1.json"), JSON.stringify([{ note: "ran through the bundle", rate: "low", finish: "success" }] satisfies FakeStep[]));
   await writeFile(join(project, "README.md"), "# project\n");
   await run("git", ["init", "-q", "-b", "main"], { cwd: project });
   await run("git", ["add", "README.md"], { cwd: project });
@@ -56,13 +56,20 @@ test("a copy of the plugin outside the repo installs, serves the board, runs age
 
   await mdticket("move", "MDT-1", "todo");
   let board: BoardDto | undefined;
-  for (let i = 0; i < 100 && board?.tickets[0]?.job.status !== "success"; i += 1) {
+  for (let i = 0; i < 100 && board?.tickets[0]?.meta.phase !== "need-human"; i += 1) {
     await sleep(100);
     board = (await (await fetch(`${url}/api/board`)).json()) as BoardDto;
   }
-  assert.equal(board?.tickets[0]?.job.status, "success");
-  assert.equal(board?.tickets[0]?.meta.phase, "review");
-  assert.ok(board?.tickets[0]?.job.activity.some((event) => event.type === "note" && event.text === "ran through the bundle"));
+  const delivered = board?.tickets[0];
+  assert.equal(delivered?.job.status, "success");
+  assert.equal(delivered?.meta.phase, "need-human", "a project with no GitHub remote cannot deliver");
+  assert.deepEqual(delivered?.job.risk, { level: "low", note: "the fake agent rated it" });
+  assert.deepEqual(board?.queue, []);
+  assert.ok(delivered?.job.activity.some((event) => event.type === "note" && event.text === "ran through the bundle"));
+  assert.ok(
+    delivered?.job.activity.some((event) => event.type === "note" && event.text.startsWith("delivery: git push failed")),
+    "the board says why the delivery stopped",
+  );
   assert.match(await readFile(join(project, ".issues", ".jobs", "bin", "mdticket"), "utf8"), new RegExp(`'${join(plugin, "dist", "mdticket.js")}'`));
 
   const client = new Client({ name: "plugin-test", version: "0" });
@@ -72,6 +79,7 @@ test("a copy of the plugin outside the repo installs, serves the board, runs age
   t.after(() => client.close());
   const { tools } = await client.listTools();
   assert.ok(tools.some((tool) => tool.name === "get_ticket"));
+  assert.ok(tools.some((tool) => tool.name === "rate"));
   const listed = await client.callTool({ name: "list_tickets", arguments: {} });
   assert.match(JSON.stringify(listed.content), /MDT-1/);
 });
