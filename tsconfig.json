@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["src", "scripts", "web/vite.config.ts"]
+  "include": ["src", "scripts", "web/vite.config.ts", "web/src/**/*.test.ts"]
 }

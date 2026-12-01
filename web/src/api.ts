@@ -47,6 +47,9 @@ export const api = {
   unflag: async (id: TicketId) => {
     await send("POST", `/api/tickets/${id}/unflag`, {});
   },
+  stop: async (id: TicketId) => {
+    await send("POST", `/api/tickets/${id}/stop`, {});
+  },
 };
 
 export function messageOf(error: unknown): string {

@@ -4,6 +4,7 @@ export type {
   BoardDto,
   CreateTicketRequest,
   CreatedTicketDto,
+  JobDto,
   ReviewRoundDto,
   TicketContentDto,
   TicketDto,

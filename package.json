@@ -10,7 +10,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test 'src/**/*.test.ts'",
+    "test": "node --test 'src/**/*.test.ts' 'web/src/**/*.test.ts'",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "check": "npm run typecheck && npm test",
     "build": "vite build web",

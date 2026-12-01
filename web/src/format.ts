@@ -1,4 +1,4 @@
-import type { JobEvent, TicketDto } from "./model.ts";
+import type { JobDto, JobEvent, TicketDto } from "./model.ts";
 import { REVIEW_STATUS, type Tone } from "./status.ts";
 
 export function ago(iso: string, now: number): string {
@@ -18,6 +18,18 @@ function withNote(text: string, note: string | undefined): string {
 
 export function usd(amount: number): string {
   return amount > 0 && amount < 0.01 ? "<$0.01" : `$${amount.toFixed(2)}`;
+}
+
+const MODEL_FAMILIES = ["opus", "sonnet", "haiku", "fable"] as const;
+
+export function shortModel(model: string): string {
+  const lower = model.toLowerCase();
+  return MODEL_FAMILIES.find((family) => lower.includes(family)) ?? model;
+}
+
+export function spend({ model, cost }: JobDto): string | undefined {
+  if (cost.total <= 0) return undefined;
+  return model === undefined ? usd(cost.total) : `${shortModel(model)} · ${usd(cost.total)}`;
 }
 
 function count(n: number): string {

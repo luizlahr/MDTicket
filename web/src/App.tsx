@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, messageOf } from "./api.ts";
 import { Board } from "./Board.tsx";
+import { usd } from "./format.ts";
 import { useNow, useSelectedTicket, useToasts, type Toast } from "./hooks.ts";
 import { CloseIcon } from "./icons.tsx";
 import type { BoardDto, InvalidTicket, PhaseName, TicketId } from "./model.ts";
@@ -11,6 +12,7 @@ function TopBar({ board, connection }: { readonly board: BoardDto; readonly conn
   const { config, tickets } = board;
   const working = tickets.filter((t) => t.job.status === "working").length;
   const waiting = tickets.filter((t) => t.job.status === "waiting").length;
+  const spent = tickets.reduce((total, t) => total + t.job.cost.total, 0);
   return (
     <header className="topbar">
       <span className="brand">MDTicket</span>
@@ -20,6 +22,11 @@ function TopBar({ board, connection }: { readonly board: BoardDto; readonly conn
       <span className="topbar-meta">
         {working} working · {waiting} waiting on you
       </span>
+      {spent > 0 ? (
+        <span className="topbar-meta" title="Claude Code's estimate at API prices for the tickets on this board">
+          {usd(spent)} spent
+        </span>
+      ) : null}
       <span className="connection" data-state={connection}>
         {connection === "live" ? "Live" : "Reconnecting…"}
       </span>
@@ -81,6 +88,13 @@ export function App() {
     (id: TicketId) => void api.unflag(id).catch((error: unknown) => push(messageOf(error))),
     [push],
   );
+  const onStop = useCallback(
+    (id: TicketId) => {
+      if (!window.confirm(`Stop the agent working on ${id}? The run will be marked failed.`)) return;
+      void api.stop(id).catch((error: unknown) => push(messageOf(error)));
+    },
+    [push],
+  );
 
   if (board === undefined) {
     const message =
@@ -99,6 +113,7 @@ export function App() {
           now={now}
           onOpen={select}
           onUnflag={onUnflag}
+          onStop={onStop}
           onMove={onMove}
           onCreated={setOpening}
           onError={push}
@@ -110,6 +125,7 @@ export function App() {
             ticketIds={board.tickets.map((t) => t.meta.id)}
             now={now}
             onClose={() => select(undefined)}
+            onStop={onStop}
           />
         )}
       </main>

@@ -1,6 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { KeyboardEvent } from "react";
-import { footerStatus } from "./format.ts";
+import { footerStatus, spend } from "./format.ts";
 import { FlagIcon, LockIcon, PersonIcon } from "./icons.tsx";
 import type { ReviewRoundDto, RunStatus, TicketDto, TicketId, TicketMode } from "./model.ts";
 import { KIND_LABEL, REVIEW_STATUS, RUN_STATUS } from "./status.ts";
@@ -10,6 +10,7 @@ const LOCKED_REASON = "An agent is working this ticket. It can move once the run
 export interface CardActions {
   readonly onOpen: (id: TicketId) => void;
   readonly onUnflag: (id: TicketId) => void;
+  readonly onStop: (id: TicketId) => void;
 }
 
 interface CardProps extends CardActions {
@@ -50,9 +51,27 @@ function ReviewRows({ rounds, current }: { readonly rounds: readonly ReviewRound
   );
 }
 
-function CardBody({ ticket, now, onUnflag }: CardProps) {
+function CardButton({ label, onPress }: { readonly label: string; readonly onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      className="button small"
+      onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        onPress();
+      }}
+    >
+      {label}
+    </button>
+  );
+}
+
+function CardBody({ ticket, now, onUnflag, onStop }: CardProps) {
   const { meta, job, blockedBy } = ticket;
   const footer = footerStatus(ticket, now);
+  const facts = [job.round > 0 ? `round ${job.round}` : undefined, spend(job)].filter((fact) => fact !== undefined);
   return (
     <>
       <div className="card-top">
@@ -73,18 +92,7 @@ function CardBody({ ticket, now, onUnflag }: CardProps) {
         <div className="flag-note">
           <FlagIcon />
           <p>{job.statusNote ?? "An agent needs your input."}</p>
-          <button
-            type="button"
-            className="button small"
-            onPointerDown={(event) => event.stopPropagation()}
-            onKeyDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation();
-              onUnflag(meta.id);
-            }}
-          >
-            Unflag
-          </button>
+          <CardButton label="Unflag" onPress={() => onUnflag(meta.id)} />
         </div>
       ) : null}
       {blockedBy.length === 0 ? null : (
@@ -95,10 +103,11 @@ function CardBody({ ticket, now, onUnflag }: CardProps) {
       )}
       {job.reviews.length === 0 ? null : <ReviewRows rounds={job.reviews} current={job.round} />}
       <div className="card-foot">
-        <span>{job.round > 0 ? `round ${job.round}` : ""}</span>
+        <span>{facts.join(" · ")}</span>
         <span className="card-status" data-tone={footer.tone} title={footer.text}>
           {footer.text}
         </span>
+        {job.status === "working" ? <CardButton label="Stop" onPress={() => onStop(meta.id)} /> : null}
       </div>
     </>
   );

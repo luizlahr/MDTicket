@@ -214,8 +214,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .card-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
 .card-foot > :first-child { flex: none; }
+.card-foot { align-items: center; }
 .card-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-status[data-tone] { color: var(--tone); }
+.card-foot .button { flex: none; margin-left: auto; }
 
 .button {
   display: inline-flex;
@@ -353,6 +355,16 @@ textarea { min-height: 300px; resize: vertical; font-family: var(--mono); font-s
 }
 .save-error { color: var(--red); font-size: 12px; }
 
+.panel-run { padding: 4px 16px 0; }
+.panel-run h3 { margin: 10px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.facts { display: grid; grid-template-columns: 72px 1fr; gap: 6px 10px; margin: 0; font-size: 12.5px; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; min-width: 0; font-variant-numeric: tabular-nums; }
+.facts .session { display: flex; align-items: center; gap: 8px; }
+.facts code { font-family: var(--mono); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cost-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-width: 280px; }
+.cost-list li { display: flex; justify-content: space-between; gap: 12px; }
+
 .panel-activity { padding: 4px 16px 24px; }
 .panel-activity h3 { margin: 10px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .activity { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -360,6 +372,7 @@ textarea { min-height: 300px; resize: vertical; font-family: var(--mono); font-s
 .activity time { color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .activity li[data-type="flagged"] span { color: var(--purple); }
 .activity li[data-type="run_finished"] span { font-weight: 500; }
+.activity li[data-type="moved"] span, .activity li[data-type="usage"] span { color: var(--muted); }
 
 .toasts {
   position: fixed;

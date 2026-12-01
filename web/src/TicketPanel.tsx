@@ -1,10 +1,11 @@
-import { useId, useMemo, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { ApiError, api, messageOf } from "./api.ts";
+import { joinBody, splitBody, type EditableBody } from "./body.ts";
 import { StatusMark } from "./Card.tsx";
-import { ago, describeEvent } from "./format.ts";
+import { ago, describeEvent, usd } from "./format.ts";
 import { CloseIcon, RefreshIcon } from "./icons.tsx";
 import { renderMarkdown } from "./markdown.ts";
-import { type TicketContentDto, type TicketDto, type TicketId, type TicketKind, type TicketMode, type TicketPatch } from "./model.ts";
+import type { JobDto, TicketContentDto, TicketDto, TicketId, TicketKind, TicketMode, TicketPatch } from "./model.ts";
 import { KINDS, KIND_LABEL, MODES, MODE_LABEL, RUN_STATUS } from "./status.ts";
 
 interface Draft {
@@ -25,7 +26,7 @@ function toDraft({ meta, body }: TicketContentDto): Draft {
     mode: meta.mode,
     labels: meta.labels,
     depends_on: meta.depends_on,
-    body,
+    body: splitBody(body).text,
   };
 }
 
@@ -33,7 +34,7 @@ function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((value, i) => value === b[i]);
 }
 
-function changes(base: Draft, draft: Draft): { readonly meta: TicketPatch; readonly body?: string } {
+function changes(base: Draft, draft: Draft, baseBody: EditableBody): { readonly meta: TicketPatch; readonly body?: string } {
   const priority = draft.priority.trim();
   const meta: TicketPatch = {
     ...(draft.title !== base.title && { title: draft.title.trim() }),
@@ -43,7 +44,7 @@ function changes(base: Draft, draft: Draft): { readonly meta: TicketPatch; reado
     ...(!sameList(draft.labels, base.labels) && { labels: draft.labels }),
     ...(!sameList(draft.depends_on, base.depends_on) && { depends_on: draft.depends_on }),
   };
-  return draft.body === base.body ? { meta } : { meta, body: draft.body };
+  return draft.body === base.body ? { meta } : { meta, body: joinBody(baseBody, draft.body) };
 }
 
 function ChipInput<T extends string>({ label, values, parse, placeholder, suggestions = [], onChange }: {
@@ -124,15 +125,91 @@ function Activity({ ticket, now }: { readonly ticket: TicketDto; readonly now: n
   );
 }
 
+const COST_CAVEAT = "Claude Code's estimate at API prices. On a subscription plan it is not what you are billed.";
+
+function CopyButton({ text, label }: { readonly text: string; readonly label: string }) {
+  const [shown, setShown] = useState("Copy");
+  useEffect(() => {
+    if (shown === "Copy") return;
+    const timer = setTimeout(() => setShown("Copy"), 1_500);
+    return () => clearTimeout(timer);
+  }, [shown]);
+  const copy = () =>
+    void navigator.clipboard.writeText(text).then(
+      () => setShown("Copied"),
+      () => setShown("Copy failed"),
+    );
+  return (
+    <button type="button" className="button small" aria-label={label} onClick={copy}>
+      {shown}
+    </button>
+  );
+}
+
+function CostList({ rows }: { readonly rows: readonly (readonly [string, number])[] }) {
+  return (
+    <ul className="cost-list">
+      {rows.map(([name, amount]) => (
+        <li key={name}>
+          <span>{name}</span>
+          <span>{usd(amount)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RunFacts({ job }: { readonly job: JobDto }) {
+  const { session, model, cost } = job;
+  if (session === undefined && cost.total === 0) return null;
+  return (
+    <section className="panel-run">
+      <h3>Run</h3>
+      <dl className="facts">
+        {session === undefined ? null : (
+          <>
+            <dt>Session</dt>
+            <dd className="session">
+              <code>{session}</code>
+              <CopyButton text={session} label="Copy session id" />
+            </dd>
+          </>
+        )}
+        {model === undefined ? null : (
+          <>
+            <dt>Model</dt>
+            <dd>{model}</dd>
+          </>
+        )}
+        {cost.total === 0 ? null : (
+          <>
+            <dt>Cost</dt>
+            <dd title={COST_CAVEAT}>{usd(cost.total)}</dd>
+            <dt>By round</dt>
+            <dd>
+              <CostList rows={cost.byRound.map(({ round, cost_usd }) => [`Round ${round}`, cost_usd] as const)} />
+            </dd>
+            <dt>By model</dt>
+            <dd>
+              <CostList rows={cost.byModel.map(({ model: name, cost_usd }) => [name, cost_usd] as const)} />
+            </dd>
+          </>
+        )}
+      </dl>
+    </section>
+  );
+}
+
 interface PanelProps {
   readonly id: TicketId;
   readonly ticket: TicketDto | undefined;
   readonly ticketIds: readonly TicketId[];
   readonly now: number;
   readonly onClose: () => void;
+  readonly onStop: (id: TicketId) => void;
 }
 
-export function TicketPanel({ id, ticket, ticketIds, now, onClose }: PanelProps) {
+export function TicketPanel({ id, ticket, ticketIds, now, onClose, onStop }: PanelProps) {
   if (ticket === undefined) {
     return (
       <aside className="panel" aria-label={`Ticket ${id}`}>
@@ -147,10 +224,10 @@ export function TicketPanel({ id, ticket, ticketIds, now, onClose }: PanelProps)
       </aside>
     );
   }
-  return <Editor key={ticket.meta.id} ticket={ticket} ticketIds={ticketIds} now={now} onClose={onClose} />;
+  return <Editor key={ticket.meta.id} ticket={ticket} ticketIds={ticketIds} now={now} onClose={onClose} onStop={onStop} />;
 }
 
-function Editor({ ticket, ticketIds, now, onClose }: Omit<PanelProps, "id" | "ticket"> & { readonly ticket: TicketDto }) {
+function Editor({ ticket, ticketIds, now, onClose, onStop }: Omit<PanelProps, "id" | "ticket"> & { readonly ticket: TicketDto }) {
   const [base, setBase] = useState<TicketContentDto>(ticket);
   const [draft, setDraft] = useState(() => toDraft(ticket));
   const [saving, setSaving] = useState(false);
@@ -159,7 +236,7 @@ function Editor({ ticket, ticketIds, now, onClose }: Omit<PanelProps, "id" | "ti
   const [preview, setPreview] = useState(false);
 
   const baseDraft = useMemo(() => toDraft(base), [base]);
-  const pending = changes(baseDraft, draft);
+  const pending = changes(baseDraft, draft, splitBody(base.body));
   const dirty = Object.keys(pending.meta).length > 0 || pending.body !== undefined;
   const newerOnDisk = ticket.mtimeMs > base.mtimeMs;
 
@@ -218,6 +295,11 @@ function Editor({ ticket, ticketIds, now, onClose }: Omit<PanelProps, "id" | "ti
         <span className="panel-meta">in {meta.phase}</span>
         {job.round > 0 ? <span className="panel-meta">round {job.round}</span> : null}
         <span className="spacer" />
+        {job.status === "working" ? (
+          <button type="button" className="button small" onClick={() => onStop(meta.id)}>
+            Stop
+          </button>
+        ) : null}
         <button type="button" className="icon-button" aria-label="Close" onClick={close}>
           <CloseIcon />
         </button>
@@ -339,6 +421,8 @@ function Editor({ ticket, ticketIds, now, onClose }: Omit<PanelProps, "id" | "ti
           {error === undefined ? null : <span className="save-error">{error}</span>}
         </div>
       </form>
+
+      <RunFacts job={job} />
 
       <section className="panel-activity">
         <h3>Activity</h3>
