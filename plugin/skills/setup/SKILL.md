@@ -28,15 +28,16 @@ Draft every field of the schema in step 6, then show the draft to the user as YA
 
 - `prefix`: 2 to 5 uppercase letters from the repo name, like `MDT`.
 - Flow mode: `single` when a flow skill fits, so `flow.command` runs once when a ticket enters the intake column. `per_phase` when only phase skills fit, so each column with a `skill` starts it when a ticket enters, and columns without one belong to humans.
-- `columns`: 3 to 6 in board order, each with a one-line `description` of what a ticket sitting there means. New tickets land in the first column. A run that finishes with success moves its ticket to the next column, so follow each agent column with the column the work should land in, usually a human review. Tickets in the last column count as done and unblock their dependents.
+- `columns`: 3 to 6 of the user's own columns in board order, each with a one-line `description` of what a ticket sitting there means. Every board then ends with two locked columns you show in the draft but never reorder, rename or drop: `need-human` (a delivery that needs a human decision; its pull request stays open) and `done`. New tickets land in the first column. A run that finishes with success moves its ticket to the next column, except in the last agent column, where the runner opens a pull request instead. Tickets in `done` count as finished and unblock their dependents.
 - `intake`: in `single` mode, the column that starts the flow, usually the second (`todo`). `per_phase` still requires it: name the first column with a skill.
 - `context` (optional, per column): instructions appended to the run prompt for that column, like which tests must pass.
+- `reviews` and `max_rounds` (optional): the reviews every run must pass before it finishes, each an independent subagent with fresh context, and how many rounds of fixing may follow failed reviews. The default is one `code` review over 3 rounds. Add `security`, `api` or a project-specific review with `instructions` when the project warrants it.
 - Models (optional): a top-level `model` and `effort` as the default for every run, and per-column `model`, `effort` or `max_budget_usd` where a phase warrants it. Leave them out to use the user's Claude Code defaults.
 - `allowed_tools`: the test, lint and build commands from step 3, as rules like `Bash(npm test:*)`.
 
 ## 5. Ask once
 
-Call AskUserQuestion once with four questions: prefix, flow mode (with its command or per-column skills), columns, and intake. Put your draft first in each, marked recommended, plus one or two real alternatives. Free-text answers override the draft. Change models, context or allowed tools only when the user asks.
+Call AskUserQuestion once with four questions: prefix, flow mode (with its command or per-column skills), columns, and intake. Put your draft first in each, marked recommended, plus one or two real alternatives. Say that `need-human` and `done` are locked, so the column question is about the columns before them. Free-text answers override the draft. Change reviews, models, context or allowed tools only when the user asks.
 
 ## 6. Write, initialize, validate
 
@@ -60,8 +61,15 @@ columns:                        # board order; new tickets land in the first
     max_budget_usd: 5
   - name: review
     description: Agent finished; a human reviews the change
-  - name: done
+  - name: need-human            # locked: always second to last, listed only to reword it
+    description: Waiting for a human decision; its pull request stays open
+  - name: done                  # locked: always last
     description: Accepted
+reviews:                        # every run passes these before it finishes; default [{name: code}]
+  - name: code
+  - name: security
+    instructions: Look for auth, data and injection holes
+max_rounds: 3                   # rounds of fixing after failed reviews; default 3
 model: sonnet                   # optional default for every run
 effort: medium                  # optional default
 max_budget_usd: 10              # optional default cap per run, in USD
@@ -77,8 +85,14 @@ Run `mdticket init` with no flags. It validates the config and creates `tickets/
 
 `.issues/TEMPLATE.md` shapes every new ticket: YAML frontmatter, then `##` sections that agents fill one at a time. Offer to adapt the sections to this project, for example acceptance criteria that name its test commands. Keep the frontmatter keys. Run `mdticket validate` after any edit.
 
-## 8. Hand off
+## 8. Check delivery
 
-Explain permissions in one short paragraph: headless runs cannot ask for approval. `permission_mode: acceptEdits` lets agents edit files, and every other tool they need goes in `allowed_tools` as a rule like `Bash(npm test:*)`. The runner already allows the `mdticket` CLI and its MCP tools. Keep `acceptEdits` unless the user names another mode.
+A finished run becomes a pull request: the runner pushes `mdticket/<ID>`, opens the pull request with `gh`, and squash-merges it into `done` when the agent rated the ticket `low` or `medium` risk. `high`, `extreme` and unrated tickets go to `need-human` with the pull request left open.
+
+So delivery needs a GitHub remote and a signed-in `gh`. Check both: `git remote -v` should show a GitHub `origin`, and `gh auth status` should report a logged-in account. If either is missing, say so now and tell the user to add the remote or run `gh auth login`; without them every finished ticket lands in `need-human` with a note saying why, and no work is lost.
+
+## 9. Hand off
+
+Explain permissions in one short paragraph: headless runs cannot ask for approval. `permission_mode: acceptEdits` lets agents edit files, and every other tool they need goes in `allowed_tools` as a rule like `Bash(npm test:*)`. The runner already allows the `mdticket` CLI and its MCP tools, and `git add` and `git commit` inside the ticket's worktree. Agents never push. Keep `acceptEdits` unless the user names another mode.
 
 Then suggest committing `.issues/` (run state in `.issues/.jobs/` and the worktrees stay out of git) and starting the board with `/mdticket:board`.

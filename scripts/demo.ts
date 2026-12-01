@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { moveTicket, recordEvent } from "../src/core/board.ts";
+import { moveTicket } from "../src/core/board.ts";
 import { parseConfig } from "../src/core/config.ts";
 import { initProject } from "../src/core/init.ts";
 import { appendEvent, type JobEventInput } from "../src/core/jobs.ts";
 import { isErrnoCode } from "../src/core/parse.ts";
 import { createTicket, parseTicketId, updateTicket, type NewTicket } from "../src/core/ticket.ts";
-import type { IssuesRoot } from "../src/core/types.ts";
+import type { IssuesRoot, TicketId } from "../src/core/types.ts";
 import { startServer, type RunningServer } from "../src/server/server.ts";
 
 const CONFIG = parseConfig({
@@ -20,8 +20,11 @@ const CONFIG = parseConfig({
     { name: "backlog", description: "Captured, not ready to work on" },
     { name: "todo", description: "Ready for an agent; moving a ticket here starts the flow" },
     { name: "review", description: "Agent finished, waiting for a human review" },
-    { name: "done", description: "Accepted and merged" },
+    { name: "done", description: "Merged" },
   ],
+  reviews: [{ name: "security", instructions: "Look for auth, data and injection holes" }, { name: "api" }, { name: "quality" }],
+  max_rounds: 3,
+  max_parallel: 2,
 });
 
 const RATE_LIMIT_BODY = `
@@ -49,7 +52,6 @@ interface Seed {
   readonly phase?: string;
   readonly body?: string;
   readonly events?: readonly (readonly [minutesAgo: number, event: JobEventInput])[];
-  readonly finish?: JobEventInput;
 }
 
 const SEEDS: readonly Seed[] = [
@@ -61,13 +63,15 @@ const SEEDS: readonly Seed[] = [
     phase: "todo",
     body: RATE_LIMIT_BODY,
     events: [
-      [52, { type: "run_started", flow: "/poteto-mode", session: "5f0c2a9e" }],
+      [52, { type: "run_started", flow: "/poteto-mode", session: "5f0c2a9e", model: "opus" }],
+      [51, { type: "rated", risk: "high", note: "Shared middleware on every public endpoint" }],
       [50, { type: "note", text: "Plan: token bucket per API key, stored in Redis" }],
       [30, { type: "review_set", reviews: ["security", "api", "quality"] }],
       [26, { type: "review_result", review: "security", status: "success" }],
       [24, { type: "review_result", review: "api", status: "failed", note: "No test covers the 429 response" }],
       [23, { type: "review_result", review: "quality", status: "success" }],
       [22, { type: "round_started" }],
+      [21, { type: "usage", cost_usd: 2.4, model: "claude-opus-5-5", models: { "claude-opus-5-5": 2.1, "claude-haiku-4-5": 0.3 }, input_tokens: 412_000, output_tokens: 18_300, duration_ms: 242_000 }],
       [4, { type: "review_set", reviews: ["security", "api", "quality"] }],
       [3, { type: "review_result", review: "security", status: "success" }],
       [1, { type: "review_result", review: "api", status: "running" }],
@@ -77,31 +81,45 @@ const SEEDS: readonly Seed[] = [
     ticket: { title: "Pick a job queue library", kind: "spike", labels: ["backend"] },
     phase: "todo",
     events: [
-      [130, { type: "run_started", flow: "/poteto-mode", session: "9b41d7c3" }],
+      [130, { type: "run_started", flow: "/poteto-mode", session: "9b41d7c3", model: "sonnet" }],
+      [129, { type: "rated", risk: "medium", note: "A new dependency, but behind one interface" }],
       [118, { type: "note", text: "Compared BullMQ, pg-boss and Graphile Worker" }],
+      [110, { type: "usage", cost_usd: 0.42, model: "claude-sonnet-4-5", input_tokens: 96_000, output_tokens: 7_100, duration_ms: 88_000 }],
       [104, { type: "flagged", note: "Two libraries fit: pg-boss keeps us on Postgres, BullMQ needs Redis. Which one?" }],
     ],
   },
   {
-    ticket: { title: "Move sessions to signed cookies", kind: "bug", labels: ["auth"] },
+    ticket: { title: "Drop the legacy sessions table", kind: "bug", labels: ["auth", "migration"], priority: "high" },
     phase: "todo",
     events: [
-      [190, { type: "run_started", flow: "/poteto-mode", session: "e17a0b55" }],
+      [190, { type: "run_started", flow: "/poteto-mode", session: "e17a0b55", model: "opus" }],
+      [189, { type: "rated", risk: "extreme", note: "Deletes production rows and cannot be undone" }],
       [170, { type: "review_set", reviews: ["security", "quality"] }],
-      [160, { type: "review_result", review: "security", status: "failed", note: "Cookie is missing SameSite" }],
+      [160, { type: "review_result", review: "security", status: "failed", note: "The migration has no reversal" }],
       [158, { type: "review_result", review: "quality", status: "success" }],
+      [152, { type: "usage", cost_usd: 1.18, model: "claude-opus-5-5", input_tokens: 204_000, output_tokens: 9_400, duration_ms: 171_000 }],
       [150, { type: "run_finished", status: "failed", note: "3 of 128 tests fail in auth/session.test.ts" }],
     ],
   },
   {
     ticket: { title: "Add request ids to server logs", labels: ["observability"] },
-    phase: "todo",
+    phase: "need-human",
     events: [
-      [75, { type: "run_started", flow: "/poteto-mode", session: "c03f9e12" }],
-      [60, { type: "review_set", reviews: ["quality"] }],
-      [48, { type: "review_result", review: "quality", status: "success" }],
+      [75, { type: "run_started", flow: "/poteto-mode", session: "c03f9e12", model: "opus" }],
+      [74, { type: "rated", risk: "high", note: "Changes the shape of every log line" }],
+      [60, { type: "review_set", reviews: ["security", "api", "quality"] }],
+      [48, { type: "review_result", review: "security", status: "success" }],
+      [47, { type: "review_result", review: "api", status: "success" }],
+      [46, { type: "review_result", review: "quality", status: "success" }],
+      [44, { type: "usage", cost_usd: 0.86, model: "claude-opus-5-5", models: { "claude-opus-5-5": 0.74, "claude-sonnet-4-5": 0.12 }, input_tokens: 151_000, output_tokens: 6_200, duration_ms: 132_000 }],
+      [42, { type: "run_finished", status: "success", note: "Request ids on every log line" }],
+      [41, { type: "pr_opened", url: "https://github.com/acme/app/pull/412", number: 412 }],
+      [41, { type: "note", text: "delivery: high (changes the shape of every log line) risk, so a human merges or closes https://github.com/acme/app/pull/412" }],
     ],
-    finish: { type: "run_finished", status: "success", note: "Request ids on every log line" },
+  },
+  {
+    ticket: { title: "Cache the settings lookup", labels: ["performance"] },
+    phase: "todo",
   },
   {
     ticket: { title: "Retry failed webhooks with backoff", labels: ["backend"], depends_on: [parseTicketId("MDT-3")] },
@@ -115,11 +133,22 @@ const SEEDS: readonly Seed[] = [
     ticket: { title: "Run CI on every pull request", labels: ["ci"] },
     phase: "done",
     events: [
-      [2900, { type: "run_started", flow: "/poteto-mode", session: "71aa4c08" }],
-      [2860, { type: "run_finished", status: "success" }],
+      [2900, { type: "run_started", flow: "/poteto-mode", session: "71aa4c08", model: "haiku" }],
+      [2899, { type: "rated", risk: "low", note: "One workflow file" }],
+      [2880, { type: "review_set", reviews: ["security", "api", "quality"] }],
+      [2878, { type: "review_result", review: "security", status: "success" }],
+      [2877, { type: "review_result", review: "api", status: "success" }],
+      [2876, { type: "review_result", review: "quality", status: "success" }],
+      [2870, { type: "usage", cost_usd: 0.11, model: "claude-haiku-4-5", input_tokens: 38_000, output_tokens: 2_400, duration_ms: 41_000 }],
+      [2865, { type: "run_finished", status: "success" }],
+      [2864, { type: "pr_opened", url: "https://github.com/acme/app/pull/388", number: 388 }],
+      [2860, { type: "merged" }],
     ],
   },
 ];
+
+/** The ticket the demo board shows as waiting for a run slot. */
+const QUEUED = parseTicketId("MDT-6");
 
 function minutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * 60_000).toISOString();
@@ -132,7 +161,6 @@ export async function seedDemo(dir: string): Promise<IssuesRoot> {
     if (seed.phase !== undefined) await moveTicket(root, meta.id, seed.phase);
     if (seed.body !== undefined) await updateTicket(root, meta.id, { body: seed.body });
     for (const [ago, event] of seed.events ?? []) await appendEvent(root, meta.id, { ...event, t: minutesAgo(ago) });
-    if (seed.finish !== undefined) await recordEvent(root, meta.id, seed.finish);
   }
   return root;
 }
@@ -142,11 +170,12 @@ export async function demoDir(): Promise<string> {
 }
 
 async function listen(root: IssuesRoot, port: number): Promise<RunningServer> {
+  const queue = (): TicketId[] => [QUEUED];
   try {
-    return await startServer({ root, port });
+    return await startServer({ root, port, queue });
   } catch (error) {
     if (!isErrnoCode(error, "EADDRINUSE")) throw error;
-    return startServer({ root, port: 0 });
+    return startServer({ root, port: 0, queue });
   }
 }
 
