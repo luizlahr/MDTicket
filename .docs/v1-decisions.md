@@ -69,6 +69,23 @@ Blocked by `depends_on` is not a dot color. The card renders dashed with a lock 
 - **Drag and drop**: allowed only while the ticket is not `working`.
 - **Agents in worktrees** write state to the main checkout's `.issues/` by absolute path, through the CLI/MCP, never to their worktree's copy.
 
+## Model and cost per run
+
+Built with the runner, after the board lands.
+
+- **Settings.** `config.yaml` gets a top-level `model` (and optional `effort`) as the default, and each column may override `model`, `effort` and `max_budget_usd`. The runner passes them as `claude -p --model --effort --max-budget-usd`.
+- **Single-flow mode.** The column that triggers the run picks the model of the top-level session only. Subagents the flow spawns (for example poteto-mode workers) pick their own models.
+- **Session id.** The runner generates the uuid and passes `--session-id`, so `run_started` records the session before the first token.
+- **Recording.** The runner reads the `result` message from `--output-format stream-json` and appends one event per run segment (start, resume after unflag, each round):
+
+  ```jsonl
+  {"t":"…","type":"usage","model":"claude-opus-5-5","cost_usd":1.84,"input_tokens":412000,"output_tokens":18300,"duration_ms":242000}
+  ```
+
+  `run_started` also records the requested `model`. The fold sums `cost_usd` per ticket, per round and per model.
+- **Display.** Card footer shows model and total cost (`opus · $3.12`). The side panel breaks cost down by round and model. The board header shows the total for visible tickets.
+- **Caveats.** `total_cost_usd` is Claude Code's estimate at API prices. On a subscription plan it is not what you are billed. Manual tickets and sessions the user runs by hand record no usage in V1.
+
 ## Stack
 
 TypeScript end to end. Node server with a file watcher, React board, MCP via the official TS SDK. One package ships the CLI, MCP server and board server. A Claude Code plugin ships the setup skill and registers the MCP server.
