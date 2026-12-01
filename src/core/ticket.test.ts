@@ -11,7 +11,7 @@ import {
   parseTicketId,
   readTicket,
   ticketPath,
-  updateTicketMeta,
+  updateTicket,
 } from "./ticket.ts";
 
 const MDT1 = parseTicketId("MDT-1");
@@ -72,12 +72,12 @@ test("concurrent creates never share an id", async () => {
   assert.deepEqual((await readdir(join(root, "tickets"))).filter((n) => n.startsWith(".")), []);
 });
 
-test("updateTicketMeta merges, bumps updated, and keeps body bytes, comments and unknown keys", async () => {
+test("updateTicket merges meta, bumps updated, and keeps body bytes, comments and unknown keys", async () => {
   const { root } = await tempProject();
   const path = ticketPath(root, MDT1);
   await writeFile(path, handWritten + oddBody);
 
-  const updated = await updateTicketMeta(root, MDT1, { priority: "high", labels: ["auth"] });
+  const updated = await updateTicket(root, MDT1, { meta: { priority: "high", labels: ["auth"] } });
 
   assert.equal(updated.meta.priority, "high");
   assert.deepEqual(updated.meta.labels, ["auth"]);
@@ -91,10 +91,25 @@ test("updateTicketMeta merges, bumps updated, and keeps body bytes, comments and
   assert.deepEqual(await readTicket(root, MDT1), updated);
 });
 
+test("updateTicket replaces the body and keeps the frontmatter bytes", async () => {
+  const { root } = await tempProject();
+  const path = ticketPath(root, MDT1);
+  await writeFile(path, handWritten + oddBody);
+
+  const updated = await updateTicket(root, MDT1, { body: "\n## Description\n\nRewritten\n" });
+
+  assert.equal(updated.body, "\n## Description\n\nRewritten\n");
+  assert.equal(updated.meta.title, "Fix login");
+  const text = await readFile(path, "utf8");
+  assert.ok(text.endsWith("---\n\n## Description\n\nRewritten\n"));
+  assert.match(text, /kind: bug # what went wrong/);
+  assert.deepEqual(await readTicket(root, MDT1), updated);
+});
+
 test("null in a patch clears an optional field", async () => {
   const { root } = await tempProject();
   await createTicket(root, { title: "x", priority: "high" });
-  const cleared = await updateTicketMeta(root, MDT1, { priority: null });
+  const cleared = await updateTicket(root, MDT1, { meta: { priority: null } });
   assert.equal(cleared.meta.priority, undefined);
   assert.equal((await readTicket(root, MDT1)).meta.priority, undefined);
 });
@@ -103,7 +118,7 @@ test("an update that would make the ticket invalid is rejected and nothing is wr
   const { root } = await tempProject();
   await createTicket(root, { title: "x" });
   const before = await readFile(ticketPath(root, MDT1), "utf8");
-  await assert.rejects(updateTicketMeta(root, MDT1, { title: "" }), { code: "invalid_ticket" });
+  await assert.rejects(updateTicket(root, MDT1, { meta: { title: "" } }), { code: "invalid_ticket" });
   assert.equal(await readFile(ticketPath(root, MDT1), "utf8"), before);
 });
 
@@ -114,13 +129,13 @@ test("a stale expectedMtimeMs refuses the save", async () => {
   await writeFile(path, (await readFile(path, "utf8")).replace("title: x", "title: edited elsewhere"));
   await utimes(path, new Date(), new Date(loaded.mtimeMs + 5_000));
 
-  await assert.rejects(updateTicketMeta(root, MDT1, { priority: "high" }, { expectedMtimeMs: loaded.mtimeMs }), {
+  await assert.rejects(updateTicket(root, MDT1, { meta: { priority: "high" } }, { expectedMtimeMs: loaded.mtimeMs }), {
     code: "stale_write",
   });
   assert.equal((await readTicket(root, MDT1)).meta.title, "edited elsewhere");
 
   const fresh = await readTicket(root, MDT1);
-  const saved = await updateTicketMeta(root, MDT1, { priority: "high" }, { expectedMtimeMs: fresh.mtimeMs });
+  const saved = await updateTicket(root, MDT1, { meta: { priority: "high" } }, { expectedMtimeMs: fresh.mtimeMs });
   assert.equal(saved.meta.priority, "high");
   assert.equal(saved.meta.title, "edited elsewhere");
 });

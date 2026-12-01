@@ -1,7 +1,7 @@
 import { loadConfig } from "./config.ts";
 import { fold, readEvents } from "./jobs.ts";
 import { MdtError } from "./parse.ts";
-import { listTicketIds, readTicket, updateTicketMeta, type TicketFile } from "./ticket.ts";
+import { listTicketIds, readTicket, updateTicket, type TicketFile } from "./ticket.ts";
 import type { Config, IssuesRoot, JobState, TicketId } from "./types.ts";
 
 export type BoardTicket = TicketFile & { readonly job: JobState; readonly blockedBy: readonly TicketId[] };
@@ -55,7 +55,7 @@ export async function moveTicket(root: IssuesRoot, id: TicketId, phase: string):
   if (fold(await readEvents(root, id)).status === "working") {
     throw new MdtError("ticket_working", `${id} is being worked by an agent; it can move once the run finishes`);
   }
-  return updateTicketMeta(root, id, { phase: column.name });
+  return updateTicket(root, id, { meta: { phase: column.name } });
 }
 
 export async function advance(root: IssuesRoot, id: TicketId): Promise<TicketFile> {

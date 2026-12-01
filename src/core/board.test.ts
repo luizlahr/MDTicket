@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { tempProject } from "../test/project.ts";
 import { advance, loadBoard, moveTicket } from "./board.ts";
 import { appendEvent } from "./jobs.ts";
-import { createTicket, parseTicketId, readTicket, updateTicketMeta } from "./ticket.ts";
+import { createTicket, parseTicketId, readTicket, updateTicket } from "./ticket.ts";
 
 const MDT1 = parseTicketId("MDT-1");
 const MDT2 = parseTicketId("MDT-2");
@@ -18,7 +18,7 @@ test("loadBoard joins job state and lists unfinished dependencies as blockers", 
   await createTicket(root, { title: "Open dep" });
   await createTicket(root, { title: "Blocked" });
   await moveTicket(root, MDT1, "done");
-  await updateTicketMeta(root, MDT3, { depends_on: [MDT1, MDT2, MDT9] });
+  await updateTicket(root, MDT3, { meta: { depends_on: [MDT1, MDT2, MDT9] } });
   await appendEvent(root, MDT2, { type: "run_started", flow: "/poteto-mode", session: "s1" });
 
   const board = await loadBoard(root);

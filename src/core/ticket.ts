@@ -101,8 +101,9 @@ export function parseTicket(text: string, where = "ticket"): Ticket {
   return { meta: parseMeta(doc.toJS(), where), body };
 }
 
-function rewrite(text: string, patch: FieldPatch, where: string): { text: string; ticket: Ticket } {
-  const { doc, body } = split(text, where);
+function rewrite(text: string, patch: FieldPatch, where: string, newBody?: string): { text: string; ticket: Ticket } {
+  const { doc, body: oldBody } = split(text, where);
+  const body = newBody ?? oldBody;
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue;
     const node = doc.get(key, true);
@@ -235,10 +236,15 @@ export async function createTicket(root: IssuesRoot, input: NewTicket): Promise<
   }
 }
 
-export async function updateTicketMeta(
+export interface TicketUpdate {
+  readonly meta?: MetaPatch;
+  readonly body?: string;
+}
+
+export async function updateTicket(
   root: IssuesRoot,
   id: TicketId,
-  patch: MetaPatch,
+  update: TicketUpdate,
   options: { readonly expectedMtimeMs?: number } = {},
 ): Promise<TicketFile> {
   const path = ticketPath(root, id);
@@ -246,7 +252,8 @@ export async function updateTicketMeta(
   if (options.expectedMtimeMs !== undefined && options.expectedMtimeMs !== current.mtimeMs) {
     throw new MdtError("stale_write", `${id} changed on disk since it was loaded; reload it and retry`);
   }
-  const { text, ticket } = rewrite(current.text, { ...patch, updated: new Date().toISOString() }, path);
+  const patch = { ...update.meta, updated: new Date().toISOString() };
+  const { text, ticket } = rewrite(current.text, patch, path, update.body);
   if (ticket.meta.id !== id) {
     throw new MdtError("invalid_ticket", `${path}: id ${ticket.meta.id} does not match the file name`);
   }
