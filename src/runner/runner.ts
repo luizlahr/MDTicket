@@ -5,15 +5,16 @@ import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 import { loadBoard, recordEvent, stopRun } from "../core/board.ts";
-import { runSettings } from "../core/config.ts";
+import { DONE, lastAgentColumn, runSettings } from "../core/config.ts";
 import { readEvents } from "../core/jobs.ts";
 import { isErrnoCode } from "../core/parse.ts";
 import { ticketPath } from "../core/ticket.ts";
 import type { Board, BoardTicket, Config, IssuesRoot, TicketId } from "../core/types.ts";
 import { CLI_ENTRY } from "../location.ts";
 import { claudeArgs, readStreamLine, resumePrompt, settleEvents, startPrompt, type StreamFacts } from "./claude.ts";
-import { wantsRun, type Want } from "./trigger.ts";
-import { ensureWorktree, worktreePath } from "./worktree.ts";
+import { deliver } from "./deliver.ts";
+import { wantsDelivery, wantsRun, type Want } from "./trigger.ts";
+import { ensureWorktree, removeCleanWorktree, worktreePath } from "./worktree.ts";
 
 const LOG_LINES = 200;
 const KILL_GRACE_MS = 5_000;
@@ -22,11 +23,15 @@ const NESTED_SESSION_GUARD = "CLAUDECODE";
 export interface RunnerOptions {
   readonly root: IssuesRoot;
   readonly env?: NodeJS.ProcessEnv;
+  /** Called whenever the queue of tickets waiting for a slot changes. */
+  readonly onQueue?: () => void;
 }
 
 export interface Runner {
   reconcile(board: Board): void;
   refresh(): void;
+  /** Tickets that want a run and are waiting for a slot under max_parallel, in line order. */
+  queue(): readonly TicketId[];
   stop(id: TicketId): Promise<void>;
   close(): Promise<void>;
 }
@@ -106,12 +111,17 @@ function terminate(child: Child, exited: Promise<Exit>): void {
   void exited.finally(() => clearTimeout(timer));
 }
 
-export function startRunner({ root, env = process.env }: RunnerOptions): Runner {
+export function startRunner({ root, env = process.env, onQueue }: RunnerOptions): Runner {
   const claudeBin = env["MDTICKET_CLAUDE_BIN"] || "claude";
+  const ghBin = env["MDTICKET_GH_BIN"] || "gh";
   const childEnv = Object.fromEntries(Object.entries(env).filter(([key]) => key !== NESTED_SESSION_GUARD));
   const slots = new Map<TicketId, Slot>();
   const launches = new Set<Promise<void>>();
+  const chores = new Set<TicketId>();
+  const delivered = new Set<TicketId>();
+  const swept = new Set<TicketId>();
   let closing = false;
+  let queued = "";
   let pendingRefresh: Promise<void> | undefined;
   let git: Promise<unknown> = Promise.resolve();
 
@@ -130,23 +140,58 @@ export function startRunner({ root, env = process.env }: RunnerOptions): Runner 
       .catch(report);
   };
 
+  function queue(): TicketId[] {
+    return [...slots].flatMap(([id, slot]) => (slot.state === "queued" ? [id] : []));
+  }
+
+  function announceQueue(): void {
+    const line = queue().join(",");
+    if (line === queued) return;
+    queued = line;
+    onQueue?.();
+  }
+
   function reconcile(board: Board): void {
     if (closing) return;
     const wanted = new Set(board.tickets.flatMap((t) => (wantsRun(board.config, t) === undefined ? [] : [t.meta.id])));
     for (const [id, slot] of slots) if (slot.state === "queued" && !wanted.has(id)) slots.delete(id);
     for (const id of wanted) if (!slots.has(id)) slots.set(id, { state: "queued" });
     pump(board.config.max_parallel);
+    for (const ticket of board.tickets) {
+      const { id, phase } = ticket.meta;
+      if (wantsDelivery(board.config, ticket) && !delivered.has(id) && !slots.has(id)) {
+        delivered.add(id);
+        chore(id, () => deliver({ root, ghBin, env }, ticket));
+      } else if (phase === DONE && !swept.has(id)) {
+        swept.add(id);
+        chore(id, () => removeCleanWorktree(root, id));
+      }
+    }
   }
 
   function pump(maxParallel: number): void {
     let active = [...slots.values()].filter((slot) => slot.state === "spawning" || slot.state === "running").length;
     for (const [id, slot] of slots) {
-      if (active >= maxParallel) return;
+      if (active >= maxParallel) break;
       if (slot.state !== "queued") continue;
       active += 1;
       const launch: Promise<void> = launchRun(id).finally(() => launches.delete(launch));
       launches.add(launch);
     }
+    announceQueue();
+  }
+
+  /** Runs one git-backed errand per ticket at a time, in line behind every other git command. */
+  function chore(id: TicketId, work: () => Promise<void>): void {
+    if (chores.has(id)) return;
+    chores.add(id);
+    const task: Promise<void> = serializeGit(work)
+      .catch(report)
+      .finally(() => {
+        chores.delete(id);
+        launches.delete(task);
+      });
+    launches.add(task);
   }
 
   async function launchRun(id: TicketId): Promise<void> {
@@ -174,7 +219,16 @@ export function startRunner({ root, env = process.env }: RunnerOptions): Runner 
     const context = config.columns.find((column) => column.name === phase)?.context;
     const prompt =
       want.kind === "start"
-        ? startPrompt({ command: want.command, id, ticketFile: ticketPath(root, id), ...(context === undefined ? {} : { context }) })
+        ? startPrompt({
+            command: want.command,
+            id,
+            ticketFile: ticketPath(root, id),
+            rate: ticket.job.risk === undefined && phase === config.intake,
+            reviews: config.reviews,
+            maxRounds: config.max_rounds,
+            delivers: phase === lastAgentColumn(config),
+            ...(context === undefined ? {} : { context }),
+          })
         : resumePrompt(id, ticket.job.events);
     const args = claudeArgs({
       prompt,
@@ -233,6 +287,7 @@ export function startRunner({ root, env = process.env }: RunnerOptions): Runner 
   return {
     reconcile,
     refresh,
+    queue,
     async stop(id) {
       const slot = slots.get(id);
       if (slot?.state === "spawning") await slot.spawned;

@@ -1,6 +1,6 @@
 import type { JobEventInput } from "../core/jobs.ts";
 import { isFiniteNumber, isNonEmptyString, isRecord, isString } from "../core/parse.ts";
-import type { JobEvent, PermissionMode, RunSettings, TicketId } from "../core/types.ts";
+import type { JobEvent, PermissionMode, ReviewSpec, RunSettings, TicketId } from "../core/types.ts";
 
 export const CLI_RULE = "Bash(mdticket:*)";
 export const GIT_RULES = ["Bash(git add:*)", "Bash(git commit:*)"];
@@ -10,6 +10,7 @@ export const MCP_TOOLS = [
   "create_ticket",
   "update_section",
   "add_note",
+  "rate",
   "flag",
   "start_round",
   "set_reviews",
@@ -19,26 +20,70 @@ export const MCP_TOOLS = [
 ].map((name) => `mcp__plugin_mdticket_mdticket__${name}`);
 const NOTE_LIMIT = 200;
 
+const RISK_RUBRIC = [
+  "| Risk | Meaning |",
+  "| --- | --- |",
+  "| low | Contained change, easy to verify, nothing sensitive |",
+  "| medium | Several files or behaviours, or shared code |",
+  "| high | Data, money, auth, permissions, migrations, concurrency, CI/deploy config, new dependencies, on-disk formats, or anything hard to undo |",
+  "| extreme | Production data or infrastructure, security boundaries, irreversible or bulk destructive changes |",
+].join("\n");
+
 export interface StartPrompt {
   readonly command: string;
   readonly id: TicketId;
   readonly ticketFile: string;
   readonly context?: string;
+  /** The first run of a ticket rates its risk before it changes anything. */
+  readonly rate: boolean;
+  readonly reviews: readonly ReviewSpec[];
+  readonly maxRounds: number;
+  /** True when a successful run of this column becomes a pull request instead of moving to the next column. */
+  readonly delivers: boolean;
 }
 
-export function startPrompt({ command, id, ticketFile, context }: StartPrompt): string {
+function rateStep(id: TicketId): string {
+  return `Rate the ticket's risk before you change anything, with \`mdticket rate ${id} <low|medium|high|extreme> --note "why"\`.
+
+${RISK_RUBRIC}
+
+Rate honestly: low and medium merge on their own once the reviews pass, high and extreme stop for a human.`;
+}
+
+function reviewStep(id: TicketId, reviews: readonly ReviewSpec[], maxRounds: number): string {
+  const rounds = maxRounds === 1 ? "1 round" : `${maxRounds} rounds`;
+  return `Review the committed work. Run each review below as its own subagent with fresh context, in parallel, and record what it finds:
+${reviews.map(({ name, instructions }) => `- ${name}${instructions === undefined ? "" : `: ${instructions}`}`).join("\n")}
+- mdticket event ${id} review_set '{"reviews":[${reviews.map((review) => JSON.stringify(review.name)).join(",")}]}' when the round's reviews start
+- mdticket event ${id} review_result '{"review":${JSON.stringify(reviews[0]?.name ?? "code")},"status":"failed","note":"why"}' for each result, with status success or failed
+When any review fails: mdticket event ${id} round_started, fix what it found, commit again, and rerun every review. Stop after ${rounds} and finish failed.`;
+}
+
+export function startPrompt({ command, id, ticketFile, context, rate, reviews, maxRounds, delivers }: StartPrompt): string {
+  const steps = [
+    ...(rate ? [rateStep(id)] : []),
+    "Do the work the ticket asks for, then commit it in your worktree with git add and git commit.",
+    ...(reviews.length === 0 ? [] : [reviewStep(id, reviews, maxRounds)]),
+    `Finish with \`mdticket finish ${id} success\`.${
+      delivers
+        ? " The runner then pushes your branch and opens the pull request; low and medium risk it also squash-merges."
+        : " The ticket moves to the next column."
+    }`,
+  ];
   return `${command} ${id}
 
 You are running headless for the MDTicket ticket ${id}. Read it at ${ticketFile}; do not edit that file directly.
-You work in a git worktree on the ticket's own branch. Commit your changes there with git add and git commit before you finish with success. Do not push.
-Prefer the mdticket MCP tools (get_ticket, update_section, add_note, flag, finish and the rest) when you have them.
-Otherwise report progress with the mdticket CLI, which is on your PATH:
+You work in a git worktree on the ticket's own branch. Commit your changes there with git add and git commit. Never push and never open or merge a pull request: the runner does that.
+Prefer the mdticket MCP tools (get_ticket, rate, update_section, add_note, flag, set_reviews, review_result, start_round, finish and the rest) when you have them. Otherwise use the mdticket CLI, which is on your PATH.
+
+Work in this order.
+
+${steps.map((step, i) => `${i + 1}. ${step}`).join("\n\n")}
+
+At any point:
 - mdticket note ${id} "what you did or found"
 - mdticket flag ${id} "your question" when you need a human decision, then stop and end your turn
-- mdticket event ${id} review_set '{"reviews":["security","api"]}' when reviews start
-- mdticket event ${id} review_result '{"review":"api","status":"failed","note":"why"}' for each review result
-- mdticket event ${id} round_started when you start a new round after failed reviews
-- mdticket finish ${id} success when the work is done, or mdticket finish ${id} failed --note "why" when it cannot be done
+- mdticket finish ${id} failed --note "why" when the work cannot be done
 ${context === undefined ? "" : `\nContext for this column: ${context}\n`}`;
 }
 

@@ -10,12 +10,15 @@ import { promisify } from "node:util";
 import { appendEvent, fold, readEvents } from "../core/jobs.ts";
 import { createTicket, parseTicketId, readTicket, updateTicket } from "../core/ticket.ts";
 import type { IssuesRoot, JobEvent, JobState } from "../core/types.ts";
+import type { BoardDto } from "../server/dto.ts";
 import { startServer, type RunningServer } from "../server/server.ts";
 import { MCP_TOOLS } from "./claude.ts";
+import { ensureWorktree, hasWorktree, worktreePath } from "./worktree.ts";
 import type { FakeCall, FakeStep } from "../test/fake-claude.ts";
-import { CONFIG, gitProject, tempProject } from "../test/project.ts";
+import { addOrigin, CONFIG, gitProject, tempProject } from "../test/project.ts";
 
 const FAKE = fileURLToPath(new URL("../test/fake-claude.ts", import.meta.url));
+const FAKE_GH = fileURLToPath(new URL("../test/fake-gh.ts", import.meta.url));
 const MDT1 = parseTicketId("MDT-1");
 const MDT2 = parseTicketId("MDT-2");
 const MDT3 = parseTicketId("MDT-3");
@@ -28,20 +31,35 @@ interface Harness {
   release(name: string): Promise<void>;
   calls(): Promise<FakeCall[]>;
   job(id: string): Promise<JobState>;
+  board(): Promise<BoardDto>;
+  phase(id: string): Promise<string>;
+  delivered(id: string): Promise<string>;
   restart(): Promise<void>;
 }
 
 async function harness(t: TestContext, config = CONFIG): Promise<Harness> {
-  const { root } = await gitProject(config);
+  const { dir, root } = await gitProject(config);
+  await addOrigin(dir);
   const fake = await realpath(await mkdtemp(join(tmpdir(), "mdt-fake-")));
   const bin = join(fake, "claude");
   await writeFile(bin, `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' "$@"\n`, { mode: 0o755 });
+  await writeFile(join(fake, "gh"), `#!/bin/sh\nexec '${process.execPath}' '${FAKE_GH}' "$@"\n`, { mode: 0o755 });
   process.env["MDTICKET_CLAUDE_BIN"] = bin;
+  process.env["MDTICKET_GH_BIN"] = join(fake, "gh");
   process.env["FAKE_CLAUDE_DIR"] = fake;
+  process.env["FAKE_GH_DIR"] = fake;
   let server: RunningServer = await startServer({ root, port: 0, runner: true });
   t.after(() => server.close());
+  const phase = async (id: string): Promise<string> => (await readTicket(root, parseTicketId(id))).meta.phase;
   return {
     root,
+    phase,
+    board: async () => (await (await fetch(`${server.url}/api/board`)).json()) as BoardDto,
+    delivered: (id) =>
+      until(`${id} to be delivered`, async () => {
+        const at = await phase(id);
+        return (at === "need-human" || at === "done") && at;
+      }),
     async post(path, json = {}) {
       const response = await fetch(`${server.url}${path}`, {
         method: "POST",
@@ -149,15 +167,25 @@ test("moving a ticket into intake starts one run in its own git worktree with th
   assert.deepEqual(allowedTools(call.args), ["Bash(npm test:*)", "Bash(mdticket:*)", "Bash(git add:*)", "Bash(git commit:*)", ...MCP_TOOLS]);
   const prompt = flag(call.args, "-p") ?? "";
   assert.match(prompt, /^\/poteto-mode MDT-1\n/);
-  for (const line of [join(h.root, "tickets", "MDT-1.md"), 'mdticket flag MDT-1 "your question"', "mdticket finish MDT-1 success", "Write the failing test first."]) {
+  for (const line of [
+    join(h.root, "tickets", "MDT-1.md"),
+    "mdticket rate MDT-1 <low|medium|high|extreme>",
+    "| extreme | Production data or infrastructure",
+    `review_set '{"reviews":["code"]}'`,
+    "Stop after 3 rounds",
+    'mdticket flag MDT-1 "your question"',
+    "mdticket finish MDT-1 success",
+    "Write the failing test first.",
+  ]) {
     assert.ok(prompt.includes(line), `prompt mentions ${line}`);
   }
 
   const { stdout: branch } = await git("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: worktree });
   assert.equal(branch.trim(), "mdticket/MDT-1");
   assert.match(await readFile(join(h.root, ".gitignore"), "utf8"), /^\.worktrees\/$/m);
-  assert.equal((await readTicket(h.root, MDT1)).meta.phase, "review");
-  assert.deepEqual(ofType(job, "note").map((n) => n.text), ["started", "a human poke"]);
+  assert.equal(await h.delivered("MDT-1"), "need-human", "an unrated ticket waits for a human");
+  assert.deepEqual((await h.job("MDT-1")).pr, { url: "https://github.com/acme/app/pull/7", number: 7, merged: false });
+  assert.deepEqual(ofType(await h.job("MDT-1"), "note").map((n) => n.text).slice(0, 2), ["started", "a human poke"]);
   assert.deepEqual(ofType(job, "usage"), [
     {
       type: "usage",
@@ -187,12 +215,14 @@ test("max_parallel holds further runs in a queue until a slot frees", async (t) 
   await sleep(400);
   assert.deepEqual((await h.calls()).map((c) => c.id), ["MDT-1"]);
   assert.equal((await h.job("MDT-2")).status, "idle");
+  assert.deepEqual((await h.board()).queue, ["MDT-2"], "the waiting ticket is in the snapshot's queue");
 
   await h.release("go-MDT-1");
   await until("the queued run", async () => (await h.calls()).length === 2);
   assert.deepEqual((await h.calls()).map((c) => c.id), ["MDT-1", "MDT-2"]);
   await h.release("go-MDT-2");
   await until("the second run to settle", settled(h, "MDT-2"));
+  assert.deepEqual((await h.board()).queue, []);
 });
 
 test("a flag ends the turn, and unflagging resumes the same session with the human's notes", async (t) => {
@@ -242,9 +272,9 @@ test("a run the agent never reported on finishes from claude's result or exit", 
   const crashed = await until("MDT-3 to finish", () => finished("MDT-3"));
 
   assert.equal(quiet.status, "success");
-  assert.equal((await readTicket(h.root, MDT1)).meta.phase, "review");
+  assert.equal(await h.delivered("MDT-1"), "need-human");
   assert.deepEqual(ofType(errored, "run_finished").map((e) => [e.status, e.note]), [["failed", "API Error: 529 overloaded"]]);
-  assert.equal((await readTicket(h.root, MDT2)).meta.phase, "todo");
+  assert.equal(await h.phase("MDT-2"), "todo");
   assert.equal(ofType(errored, "usage").length, 1);
   assert.deepEqual(ofType(crashed, "run_finished").map((e) => [e.status, e.note]), [["failed", "Credit balance is too low"]]);
   assert.deepEqual(ofType(crashed, "usage"), []);
@@ -313,7 +343,7 @@ test("per phase, each column runs its own skill with its own model, one after th
   await h.post("/api/tickets/MDT-1/move", { phase: "plan" });
   const job = await until("both phases to settle", settled(h, "MDT-1", 2));
 
-  assert.equal((await readTicket(h.root, MDT1)).meta.phase, "done");
+  assert.equal(await h.delivered("MDT-1"), "need-human", "the last column with a skill delivers instead of advancing");
   const [plan, build] = await h.calls();
   assert.match(flag(plan?.args ?? [], "-p") ?? "", /^\/plan MDT-1\n/);
   assert.equal(flag(plan?.args ?? [], "--model"), "sonnet");
@@ -345,7 +375,7 @@ test("manual and blocked tickets never run", async (t) => {
   assert.deepEqual((await h.calls()).map((c) => c.id), ["MDT-3"]);
   assert.deepEqual(ofType(await h.job("MDT-1"), "run_started"), []);
   assert.deepEqual(ofType(await h.job("MDT-2"), "run_started"), []);
-  assert.equal((await readTicket(h.root, MDT3)).meta.phase, "review");
+  assert.equal(await h.delivered("MDT-3"), "need-human");
 });
 
 test("a failed run stays failed until a human moves the ticket back into the column", async (t) => {
@@ -384,11 +414,56 @@ test("shutting down leaves a working run untouched, and the next server resumes 
   const [, resumed] = await h.calls();
   assert.equal(flag(resumed?.args ?? [], "--resume"), session);
   assert.match(flag(resumed?.args ?? [], "-p") ?? "", /restarted while you were working on MDT-1/);
+  assert.equal(await h.delivered("MDT-1"), "need-human");
   assert.deepEqual(
-    job.events.map((e) => e.type),
-    ["moved", "run_started", "run_resumed", "run_finished", "moved", "usage"],
+    (await h.job("MDT-1")).events.map((e) => e.type),
+    ["moved", "run_started", "run_resumed", "run_finished", "usage", "pr_opened", "note", "moved"],
   );
   assert.equal(dirname(resumed?.cwd ?? ""), join(h.root, ".worktrees"));
+});
+
+test("a low-risk run is merged, lands in done and leaves no worktree", async (t) => {
+  const h = await harness(t);
+  await createTicket(h.root, { title: "Small fix" });
+  await h.steps("MDT-1", [{ rate: "low", finish: "success" }]);
+
+  await h.post("/api/tickets/MDT-1/move", { phase: "todo" });
+  assert.equal(await h.delivered("MDT-1"), "done");
+
+  const job = await h.job("MDT-1");
+  assert.deepEqual(job.risk, { level: "low", note: "the fake agent rated it" });
+  assert.equal(job.pr?.merged, true);
+  assert.equal(await hasWorktree(h.root, MDT1), false);
+});
+
+test("a delivery the runner never finished runs when it starts again", async (t) => {
+  const h = await harness(t);
+  await createTicket(h.root, { title: "Half delivered" });
+  await h.post("/api/tickets/MDT-1/move", { phase: "todo" });
+  await appendEvent(h.root, MDT1, { type: "run_started", flow: "/poteto-mode", session: "s1" });
+  await appendEvent(h.root, MDT1, { type: "rated", risk: "medium" });
+  await appendEvent(h.root, MDT1, { type: "run_finished", status: "success" });
+
+  await h.restart();
+
+  assert.equal(await h.delivered("MDT-1"), "done");
+  assert.equal((await h.job("MDT-1")).pr?.merged, true);
+  assert.deepEqual((await h.calls()).map((c) => c.id), [], "delivery starts no agent");
+});
+
+test("entering done removes a clean worktree and keeps one with uncommitted work", async (t) => {
+  const h = await harness(t);
+  await createTicket(h.root, { title: "Clean" });
+  await createTicket(h.root, { title: "Dirty" });
+  for (const id of [MDT1, MDT2]) await ensureWorktree(h.root, id);
+  await writeFile(join(worktreePath(h.root, MDT2), "scratch.txt"), "unsaved\n");
+
+  await h.post("/api/tickets/MDT-1/move", { phase: "done" });
+  await h.post("/api/tickets/MDT-2/move", { phase: "done" });
+
+  await until("the clean worktree to go", async () => (await hasWorktree(h.root, MDT1)) === false);
+  await sleep(200);
+  assert.equal(await hasWorktree(h.root, MDT2), true);
 });
 
 test("a run that cannot start fails once with the reason instead of retrying", async (t) => {

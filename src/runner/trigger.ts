@@ -1,3 +1,4 @@
+import { lastAgentColumn } from "../core/config.ts";
 import type { BoardTicket, Config, PhaseName } from "../core/types.ts";
 
 export type Want =
@@ -17,6 +18,14 @@ function enteredSinceLastRun({ meta, job: { events } }: TriggerInput): boolean {
   const move = events[lastMove];
   if (move === undefined) return lastRun === -1;
   return move.type === "moved" && move.to === meta.phase && lastMove > lastRun;
+}
+
+/**
+ * True while a ticket sits in the last agent column with a successful run: its work is committed
+ * and waiting to become a pull request. Delivery moves the ticket out, so this turns false again.
+ */
+export function wantsDelivery(config: Config, { meta, job }: TriggerInput): boolean {
+  return meta.mode === "agent" && job.status === "success" && meta.phase === lastAgentColumn(config);
 }
 
 export function wantsRun(config: Config, ticket: TriggerInput): Want | undefined {

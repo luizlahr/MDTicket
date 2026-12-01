@@ -58,3 +58,21 @@ export async function gitProject(config = CONFIG): Promise<{ dir: string; root: 
   await run("git", [...GIT_IDENTITY, "commit", "-q", "--no-verify", "-m", "init"], { cwd: project.dir });
   return project;
 }
+
+/** Gives the project an `origin` it can really push to: a bare repository beside it. */
+export async function addOrigin(dir: string): Promise<string> {
+  const origin = `${dir}-origin.git`;
+  await run("git", ["init", "-q", "--bare", origin]);
+  await run("git", ["remote", "add", "origin", origin], { cwd: dir });
+  return origin;
+}
+
+export async function gitCommit(cwd: string, files: readonly string[], message: string): Promise<void> {
+  await run("git", ["add", ...files], { cwd });
+  await run("git", [...GIT_IDENTITY, "commit", "-q", "--no-verify", "-m", message], { cwd });
+}
+
+export async function gitBranches(repo: string): Promise<string[]> {
+  const { stdout } = await run("git", ["for-each-ref", "--format=%(refname:short)", "refs/heads"], { cwd: repo });
+  return stdout.split("\n").filter((line) => line !== "");
+}

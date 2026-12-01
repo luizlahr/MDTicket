@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 export interface FakeStep {
   readonly note?: string;
+  readonly rate?: "low" | "medium" | "high" | "extreme";
   readonly waitFor?: string;
   readonly flag?: string;
   readonly finish?: "success" | "failed";
@@ -51,6 +52,7 @@ const emit = (message: object): void => void process.stdout.write(`${JSON.string
 const mdticket = (...rest: string[]): void => void execFileSync("mdticket", rest, { stdio: ["ignore", "ignore", "inherit"] });
 
 emit({ type: "system", subtype: "init", session_id: after("--session-id") ?? after("--resume"), model });
+if (step.rate !== undefined) mdticket("rate", id, step.rate, "--note", "the fake agent rated it");
 if (step.note !== undefined) mdticket("note", id, step.note);
 if (step.waitFor !== undefined) while (!existsSync(join(dir, step.waitFor))) await sleep(20);
 if (step.flag !== undefined) mdticket("flag", id, step.flag);
