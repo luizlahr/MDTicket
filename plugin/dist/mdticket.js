@@ -3723,22 +3723,22 @@ var require_errors = __commonJS({
   "node_modules/.pnpm/yaml@2.9.1/node_modules/yaml/dist/errors.js"(exports) {
     "use strict";
     var YAMLError = class extends Error {
-      constructor(name, pos, code, message2) {
+      constructor(name, pos, code, message3) {
         super();
         this.name = name;
         this.code = code;
-        this.message = message2;
+        this.message = message3;
         this.pos = pos;
       }
     };
     var YAMLParseError = class extends YAMLError {
-      constructor(pos, code, message2) {
-        super("YAMLParseError", pos, code, message2);
+      constructor(pos, code, message3) {
+        super("YAMLParseError", pos, code, message3);
       }
     };
     var YAMLWarning = class extends YAMLError {
-      constructor(pos, code, message2) {
-        super("YAMLWarning", pos, code, message2);
+      constructor(pos, code, message3) {
+        super("YAMLWarning", pos, code, message3);
       }
     };
     var prettifyError2 = (src, lc) => (error62) => {
@@ -4418,8 +4418,8 @@ var require_compose_collection = __commonJS({
         const { anchor: anchor2, newlineAfterProp: nl } = props;
         const lastProp = anchor2 && tagToken ? anchor2.offset > tagToken.offset ? anchor2 : tagToken : anchor2 ?? tagToken;
         if (lastProp && (!nl || nl.offset < lastProp.offset)) {
-          const message2 = "Missing newline after block sequence props";
-          onError(lastProp, "MISSING_CHAR", message2);
+          const message3 = "Missing newline after block sequence props";
+          onError(lastProp, "MISSING_CHAR", message3);
         }
       }
       const expType = token.type === "block-map" ? "map" : token.type === "block-seq" ? "seq" : token.start.source === "{" ? "map" : "seq";
@@ -4491,15 +4491,15 @@ var require_resolve_block_scalar = __commonJS({
             trimIndent = indent.length;
         } else {
           if (indent.length < trimIndent) {
-            const message2 = "Block scalars with more-indented leading empty lines must use an explicit indentation indicator";
-            onError(offset + indent.length, "MISSING_CHAR", message2);
+            const message3 = "Block scalars with more-indented leading empty lines must use an explicit indentation indicator";
+            onError(offset + indent.length, "MISSING_CHAR", message3);
           }
           if (header.indent === 0)
             trimIndent = indent.length;
           contentStart = i;
           if (trimIndent === 0 && !ctx.atRoot) {
-            const message2 = "Block scalar values in collections must be indented";
-            onError(offset, "BAD_INDENT", message2);
+            const message3 = "Block scalar values in collections must be indented";
+            onError(offset, "BAD_INDENT", message3);
           }
           break;
         }
@@ -4522,8 +4522,8 @@ var require_resolve_block_scalar = __commonJS({
           content = content.slice(0, -1);
         if (content && indent.length < trimIndent) {
           const src = header.indent ? "explicit indentation indicator" : "first line";
-          const message2 = `Block scalar lines must not be less indented than their ${src}`;
-          onError(offset - content.length - (crlf ? 2 : 1), "BAD_INDENT", message2);
+          const message3 = `Block scalar lines must not be less indented than their ${src}`;
+          onError(offset - content.length - (crlf ? 2 : 1), "BAD_INDENT", message3);
           indent = "";
         }
         if (type === Scalar.Scalar.BLOCK_LITERAL) {
@@ -4601,8 +4601,8 @@ var require_resolve_block_scalar = __commonJS({
             break;
           case "comment":
             if (strict && !hasSpace) {
-              const message2 = "Comments must be separated from other tokens by white space characters";
-              onError(token, "MISSING_CHAR", message2);
+              const message3 = "Comments must be separated from other tokens by white space characters";
+              onError(token, "MISSING_CHAR", message3);
             }
             length += token.source.length;
             comment = token.source.substring(1);
@@ -4613,8 +4613,8 @@ var require_resolve_block_scalar = __commonJS({
             break;
           /* istanbul ignore next should not happen */
           default: {
-            const message2 = `Unexpected token in block scalar header: ${token.type}`;
-            onError(token, "UNEXPECTED_TOKEN", message2);
+            const message3 = `Unexpected token in block scalar header: ${token.type}`;
+            onError(token, "UNEXPECTED_TOKEN", message3);
             const ts = token.source;
             if (ts && typeof ts === "string")
               length += ts.length;
@@ -5007,13 +5007,13 @@ var require_compose_node = __commonJS({
             if (anchor2)
               node2.anchor = anchor2.source.substring(1);
           } catch (error62) {
-            const message2 = error62 instanceof Error ? error62.message : String(error62);
-            onError(token, "RESOURCE_EXHAUSTION", message2);
+            const message3 = error62 instanceof Error ? error62.message : String(error62);
+            onError(token, "RESOURCE_EXHAUSTION", message3);
           }
           break;
         default: {
-          const message2 = token.type === "error" ? token.message : `Unsupported token (type: ${token.type})`;
-          onError(token, "UNEXPECTED_TOKEN", message2);
+          const message3 = token.type === "error" ? token.message : `Unsupported token (type: ${token.type})`;
+          onError(token, "UNEXPECTED_TOKEN", message3);
           isSrcToken = false;
         }
       }
@@ -5169,12 +5169,12 @@ var require_composer = __commonJS({
         this.prelude = [];
         this.errors = [];
         this.warnings = [];
-        this.onError = (source, code, message2, warning) => {
+        this.onError = (source, code, message3, warning) => {
           const pos = getErrorPos(source);
           if (warning)
-            this.warnings.push(new errors.YAMLWarning(pos, code, message2));
+            this.warnings.push(new errors.YAMLWarning(pos, code, message3));
           else
-            this.errors.push(new errors.YAMLParseError(pos, code, message2));
+            this.errors.push(new errors.YAMLParseError(pos, code, message3));
         };
         this.directives = new directives.Directives({ version: options.version || "1.2" });
         this.options = options;
@@ -5244,10 +5244,10 @@ ${cb}` : comment;
           console.dir(token, { depth: null });
         switch (token.type) {
           case "directive":
-            this.directives.add(token.source, (offset, message2, warning) => {
+            this.directives.add(token.source, (offset, message3, warning) => {
               const pos = getErrorPos(token);
               pos[0] += offset;
-              this.onError(pos, "BAD_DIRECTIVE", message2, warning);
+              this.onError(pos, "BAD_DIRECTIVE", message3, warning);
             });
             this.prelude.push(token.source);
             this.atDirectives = true;
@@ -5336,12 +5336,12 @@ var require_cst_scalar = __commonJS({
     var stringifyString = require_stringifyString();
     function resolveAsScalar(token, strict = true, onError) {
       if (token) {
-        const _onError = (pos, code, message2) => {
+        const _onError = (pos, code, message3) => {
           const offset = typeof pos === "number" ? pos : Array.isArray(pos) ? pos[0] : pos.offset;
           if (onError)
-            onError(offset, code, message2);
+            onError(offset, code, message3);
           else
-            throw new errors.YAMLParseError([offset, offset + 1], code, message2);
+            throw new errors.YAMLParseError([offset, offset + 1], code, message3);
         };
         switch (token.type) {
           case "scalar":
@@ -6501,8 +6501,8 @@ var require_parser = __commonJS({
         }
         const type = cst.tokenType(source);
         if (!type) {
-          const message2 = `Not a YAML token: ${source}`;
-          yield* this.pop({ type: "error", offset: this.offset, message: message2, source });
+          const message3 = `Not a YAML token: ${source}`;
+          yield* this.pop({ type: "error", offset: this.offset, message: message3, source });
           this.offset += source.length;
         } else if (type === "scalar") {
           this.atNewLine = false;
@@ -6592,8 +6592,8 @@ var require_parser = __commonJS({
       *pop(error62) {
         const token = error62 ?? this.stack.pop();
         if (!token) {
-          const message2 = "Tried to pop an empty stack";
-          yield { type: "error", offset: this.offset, source: "", message: message2 };
+          const message3 = "Tried to pop an empty stack";
+          yield { type: "error", offset: this.offset, source: "", message: message3 };
         } else if (this.stack.length === 0) {
           yield token;
         } else {
@@ -7426,8 +7426,8 @@ var init_parse = __esm({
     "use strict";
     MdtError = class extends Error {
       code;
-      constructor(code, message2) {
-        super(message2);
+      constructor(code, message3) {
+        super(message3);
         this.name = "MdtError";
         this.code = code;
       }
@@ -7500,6 +7500,41 @@ function parseColumns(input2, problems) {
   });
   return columns;
 }
+function withTailColumns(columns, problems) {
+  const own2 = columns.filter((column, i) => {
+    if (!TAIL.some((tail) => tail.name === column.name)) return true;
+    if (i < columns.length - TAIL.length) {
+      problems.push(`column "${column.name}" is fixed and belongs last; list it as one of the last two columns or leave it out`);
+    }
+    return false;
+  });
+  return [...own2, ...TAIL.map((tail) => columns.find((column) => column.name === tail.name) ?? tail)];
+}
+function parseReviews(input2, problems) {
+  if (input2 === void 0 || input2 === null) return void 0;
+  if (!Array.isArray(input2)) {
+    problems.push("reviews must be a list of mappings with a name and optional instructions");
+    return void 0;
+  }
+  const reviews = [];
+  input2.forEach((raw, i) => {
+    if (!isRecord(raw)) {
+      problems.push(`reviews[${i}] must be a mapping`);
+      return;
+    }
+    const f = fields(raw, problems, `reviews[${i}].`);
+    const name = f.required("name", isNonEmptyString, "a review name like code or security");
+    const instructions = f.optional("instructions", isNonEmptyString, "a string");
+    if (name === void 0) return;
+    if (reviews.some((review) => review.name === name)) problems.push(`review "${name}" is listed twice`);
+    reviews.push({ name, ...instructions === void 0 ? {} : { instructions } });
+  });
+  return reviews;
+}
+function lastAgentColumn(config2) {
+  if (config2.flow.mode === "single") return config2.intake;
+  return config2.columns.findLast((column) => column.skill !== void 0)?.name;
+}
 function parseFlow(input2, problems) {
   if (!isRecord(input2)) {
     problems.push("flow must be a mapping with mode single or per_phase");
@@ -7522,14 +7557,19 @@ function parseConfig(input2) {
   const problems = [];
   const f = fields(input2, problems);
   const prefix = f.required("prefix", isPrefix, "letters and digits starting with a letter, like MDT");
-  const columns = parseColumns(input2["columns"], problems);
+  const columns = withTailColumns(parseColumns(input2["columns"], problems), problems);
   const intakeName = f.required("intake", isPhaseName, "a column name");
   const intake = columns.find((c) => c.name === intakeName)?.name;
   if (intakeName !== void 0 && columns.length > 0 && intake === void 0) {
     problems.push(`intake "${intakeName}" is not one of the columns`);
   }
+  if (intake !== void 0 && TAIL.some((tail) => tail.name === intake)) {
+    problems.push(`intake "${intake}" is a fixed column; agents start in one of your own columns`);
+  }
   const flow = parseFlow(input2["flow"], problems);
   const settings = parseRunSettings(f);
+  const reviews = parseReviews(input2["reviews"], problems) ?? DEFAULT_REVIEWS;
+  const max_rounds = f.optional("max_rounds", isPositiveInteger, "a whole number above 0") ?? DEFAULT_MAX_ROUNDS;
   const max_parallel = f.optional("max_parallel", isPositiveInteger, "a whole number above 0") ?? DEFAULT_MAX_PARALLEL;
   const permission_mode = f.optional("permission_mode", isPermissionMode, PERMISSION_MODES.join(" | ")) ?? DEFAULT_PERMISSION_MODE;
   const allowed_tools = f.optional("allowed_tools", isNonEmptyStringArray, "a list of tool rules like Bash(npm test:*)");
@@ -7542,6 +7582,8 @@ function parseConfig(input2) {
     flow,
     intake,
     columns: [first, ...rest],
+    reviews,
+    max_rounds,
     ...settings,
     max_parallel,
     permission_mode,
@@ -7566,7 +7608,7 @@ async function loadConfig(root2) {
   }
   return parseConfig(doc.toJS());
 }
-var import_yaml, PREFIX, EFFORTS, PERMISSION_MODES, DEFAULT_MAX_PARALLEL, DEFAULT_PERMISSION_MODE, isEffort, isPermissionMode;
+var import_yaml, PREFIX, EFFORTS, PERMISSION_MODES, DEFAULT_MAX_PARALLEL, DEFAULT_MAX_ROUNDS, DEFAULT_PERMISSION_MODE, DEFAULT_REVIEWS, NEED_HUMAN, DONE, TAIL, isEffort, isPermissionMode;
 var init_config = __esm({
   "src/core/config.ts"() {
     "use strict";
@@ -7576,7 +7618,15 @@ var init_config = __esm({
     EFFORTS = ["low", "medium", "high", "xhigh", "max"];
     PERMISSION_MODES = ["manual", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "auto"];
     DEFAULT_MAX_PARALLEL = 2;
+    DEFAULT_MAX_ROUNDS = 3;
     DEFAULT_PERMISSION_MODE = "acceptEdits";
+    DEFAULT_REVIEWS = [{ name: "code" }];
+    NEED_HUMAN = "need-human";
+    DONE = "done";
+    TAIL = [
+      { name: NEED_HUMAN, description: "Waiting for a human decision; its pull request stays open" },
+      { name: DONE, description: "Accepted" }
+    ];
     isEffort = oneOf(EFFORTS);
     isPermissionMode = oneOf(PERMISSION_MODES);
   }
@@ -7587,6 +7637,9 @@ import { appendFile, mkdir, open, readFile as readFile2 } from "node:fs/promises
 import { join as join2 } from "node:path";
 function isAmount(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+function isPrNumber(value) {
+  return Number.isInteger(value) && typeof value === "number" && value > 0;
 }
 function isCostByModel(value) {
   return isRecord(value) && Object.entries(value).every(([model, usd]) => model.trim() !== "" && isAmount(usd));
@@ -7690,6 +7743,12 @@ function step(state, event) {
       return { ...state, session: event.session };
     case "usage":
       return { ...state, model: event.model ?? state.model, cost: addUsage(state.cost, state.round, event) };
+    case "rated":
+      return { ...state, risk: { level: event.risk, ...event.note === void 0 ? {} : { note: event.note } } };
+    case "pr_opened":
+      return { ...state, pr: { url: event.url, number: event.number, merged: false } };
+    case "merged":
+      return { ...state, pr: state.pr === void 0 ? void 0 : { ...state.pr, merged: true } };
     case "round_started":
       return { ...state, phase: { status: "working" }, round: state.round + 1 };
     case "flagged":
@@ -7721,7 +7780,7 @@ function step(state, event) {
   }
 }
 function fold(events) {
-  const { phase, round, session, worktree, flow, model, cost, reviews } = events.reduce(step, initial);
+  const { phase, round, session, worktree, flow, model, risk, pr, cost, reviews } = events.reduce(step, initial);
   return {
     status: phase.status,
     round,
@@ -7731,17 +7790,22 @@ function fold(events) {
     ...session === void 0 ? {} : { session },
     ...worktree === void 0 ? {} : { worktree },
     ...flow === void 0 ? {} : { flow },
-    ...model === void 0 ? {} : { model }
+    ...model === void 0 ? {} : { model },
+    ...risk === void 0 ? {} : { risk },
+    ...pr === void 0 ? {} : { pr }
   };
 }
-var isReviewStatus, isFinishStatus, builders, EVENT_TYPES, initial;
+var RISK_LEVELS, UNRATED_RISK, isReviewStatus, isFinishStatus, isRiskLevel, builders, EVENT_TYPES, initial;
 var init_jobs = __esm({
   "src/core/jobs.ts"() {
     "use strict";
     init_config();
     init_parse();
+    RISK_LEVELS = ["low", "medium", "high", "extreme"];
+    UNRATED_RISK = "high";
     isReviewStatus = oneOf(["pending", "running", "failed", "success"]);
     isFinishStatus = oneOf(["success", "failed"]);
+    isRiskLevel = oneOf(RISK_LEVELS);
     builders = {
       run_started: (t, f) => {
         const flow = f.required("flow", isNonEmptyString, "the flow or skill that runs");
@@ -7790,6 +7854,19 @@ var init_jobs = __esm({
           ...models === void 0 ? {} : { models }
         };
       },
+      rated: (t, f) => {
+        const risk = f.required("risk", isRiskLevel, RISK_LEVELS.join(" | "));
+        const note = f.optional("note", isNonEmptyString, "why it is rated that way");
+        if (risk === void 0) return void 0;
+        return { type: "rated", t, risk, ...note === void 0 ? {} : { note } };
+      },
+      pr_opened: (t, f) => {
+        const url2 = f.required("url", isNonEmptyString, "the pull request url");
+        const number4 = f.required("number", isPrNumber, "the pull request number");
+        if (url2 === void 0 || number4 === void 0) return void 0;
+        return { type: "pr_opened", t, url: url2, number: number4 };
+      },
+      merged: (t) => ({ type: "merged", t }),
       round_started: (t) => ({ type: "round_started", t }),
       review_set: (t, f) => {
         const reviews = f.required("reviews", isNonEmptyStringArray, "a list of review names");
@@ -7829,6 +7906,8 @@ var init_jobs = __esm({
       worktree: void 0,
       flow: void 0,
       model: void 0,
+      risk: void 0,
+      pr: void 0,
       cost: { total: 0, byRound: /* @__PURE__ */ new Map(), byModel: /* @__PURE__ */ new Map() },
       reviews: /* @__PURE__ */ new Map()
     };
@@ -8213,10 +8292,14 @@ async function advance(root2, id2) {
   const next = config2.columns[index + 1];
   return next === void 0 ? ticket : moveTicket(root2, id2, next.name, "auto-advance");
 }
+async function advanceAfterRun(root2, id2) {
+  const [config2, ticket] = await Promise.all([loadConfig(root2), readTicket(root2, id2)]);
+  return ticket.meta.phase === lastAgentColumn(config2) ? void 0 : advance(root2, id2);
+}
 async function recordEvent(root2, id2, input2) {
   await requireTicket(root2, id2);
   const event = await appendEvent(root2, id2, input2);
-  const moved = event.type === "run_finished" && event.status === "success" ? await advance(root2, id2) : void 0;
+  const moved = event.type === "run_finished" && event.status === "success" ? await advanceAfterRun(root2, id2) : void 0;
   const job = fold(await readEvents(root2, id2));
   return moved === void 0 ? { job } : { job, moved };
 }
@@ -8264,6 +8347,8 @@ function jobDto(job) {
     ...job.session === void 0 ? {} : { session: job.session },
     ...job.flow === void 0 ? {} : { flow: job.flow },
     ...job.model === void 0 ? {} : { model: job.model },
+    ...job.risk === void 0 ? {} : { risk: job.risk },
+    ...job.pr === void 0 ? {} : { pr: job.pr },
     cost: costDto(job.cost),
     ...note === void 0 ? {} : { statusNote: note },
     reviews: [...job.reviewsByRound].map(([round, reviews]) => ({ round, reviews })).sort((a, b) => a.round - b.round),
@@ -8279,11 +8364,12 @@ function byRankThenId(a, b) {
   if (rankA !== rankB) return rankA < rankB ? -1 : 1;
   return a.meta.id.localeCompare(b.meta.id, "en", { numeric: true });
 }
-function toDto(board) {
+function toDto(board, queue = []) {
   return {
     config: board.config,
     tickets: board.tickets.map(ticketDto).sort(byRankThenId),
-    invalid: board.invalid
+    invalid: board.invalid,
+    queue
   };
 }
 var ACTIVITY_LIMIT;
@@ -8573,104 +8659,104 @@ var init_en = __esm({
     init_ZodError();
     init_util();
     errorMap = (issue2, _ctx) => {
-      let message2;
+      let message3;
       switch (issue2.code) {
         case ZodIssueCode.invalid_type:
           if (issue2.received === ZodParsedType.undefined) {
-            message2 = "Required";
+            message3 = "Required";
           } else {
-            message2 = `Expected ${issue2.expected}, received ${issue2.received}`;
+            message3 = `Expected ${issue2.expected}, received ${issue2.received}`;
           }
           break;
         case ZodIssueCode.invalid_literal:
-          message2 = `Invalid literal value, expected ${JSON.stringify(issue2.expected, util.jsonStringifyReplacer)}`;
+          message3 = `Invalid literal value, expected ${JSON.stringify(issue2.expected, util.jsonStringifyReplacer)}`;
           break;
         case ZodIssueCode.unrecognized_keys:
-          message2 = `Unrecognized key(s) in object: ${util.joinValues(issue2.keys, ", ")}`;
+          message3 = `Unrecognized key(s) in object: ${util.joinValues(issue2.keys, ", ")}`;
           break;
         case ZodIssueCode.invalid_union:
-          message2 = `Invalid input`;
+          message3 = `Invalid input`;
           break;
         case ZodIssueCode.invalid_union_discriminator:
-          message2 = `Invalid discriminator value. Expected ${util.joinValues(issue2.options)}`;
+          message3 = `Invalid discriminator value. Expected ${util.joinValues(issue2.options)}`;
           break;
         case ZodIssueCode.invalid_enum_value:
-          message2 = `Invalid enum value. Expected ${util.joinValues(issue2.options)}, received '${issue2.received}'`;
+          message3 = `Invalid enum value. Expected ${util.joinValues(issue2.options)}, received '${issue2.received}'`;
           break;
         case ZodIssueCode.invalid_arguments:
-          message2 = `Invalid function arguments`;
+          message3 = `Invalid function arguments`;
           break;
         case ZodIssueCode.invalid_return_type:
-          message2 = `Invalid function return type`;
+          message3 = `Invalid function return type`;
           break;
         case ZodIssueCode.invalid_date:
-          message2 = `Invalid date`;
+          message3 = `Invalid date`;
           break;
         case ZodIssueCode.invalid_string:
           if (typeof issue2.validation === "object") {
             if ("includes" in issue2.validation) {
-              message2 = `Invalid input: must include "${issue2.validation.includes}"`;
+              message3 = `Invalid input: must include "${issue2.validation.includes}"`;
               if (typeof issue2.validation.position === "number") {
-                message2 = `${message2} at one or more positions greater than or equal to ${issue2.validation.position}`;
+                message3 = `${message3} at one or more positions greater than or equal to ${issue2.validation.position}`;
               }
             } else if ("startsWith" in issue2.validation) {
-              message2 = `Invalid input: must start with "${issue2.validation.startsWith}"`;
+              message3 = `Invalid input: must start with "${issue2.validation.startsWith}"`;
             } else if ("endsWith" in issue2.validation) {
-              message2 = `Invalid input: must end with "${issue2.validation.endsWith}"`;
+              message3 = `Invalid input: must end with "${issue2.validation.endsWith}"`;
             } else {
               util.assertNever(issue2.validation);
             }
           } else if (issue2.validation !== "regex") {
-            message2 = `Invalid ${issue2.validation}`;
+            message3 = `Invalid ${issue2.validation}`;
           } else {
-            message2 = "Invalid";
+            message3 = "Invalid";
           }
           break;
         case ZodIssueCode.too_small:
           if (issue2.type === "array")
-            message2 = `Array must contain ${issue2.exact ? "exactly" : issue2.inclusive ? `at least` : `more than`} ${issue2.minimum} element(s)`;
+            message3 = `Array must contain ${issue2.exact ? "exactly" : issue2.inclusive ? `at least` : `more than`} ${issue2.minimum} element(s)`;
           else if (issue2.type === "string")
-            message2 = `String must contain ${issue2.exact ? "exactly" : issue2.inclusive ? `at least` : `over`} ${issue2.minimum} character(s)`;
+            message3 = `String must contain ${issue2.exact ? "exactly" : issue2.inclusive ? `at least` : `over`} ${issue2.minimum} character(s)`;
           else if (issue2.type === "number")
-            message2 = `Number must be ${issue2.exact ? `exactly equal to ` : issue2.inclusive ? `greater than or equal to ` : `greater than `}${issue2.minimum}`;
+            message3 = `Number must be ${issue2.exact ? `exactly equal to ` : issue2.inclusive ? `greater than or equal to ` : `greater than `}${issue2.minimum}`;
           else if (issue2.type === "bigint")
-            message2 = `Number must be ${issue2.exact ? `exactly equal to ` : issue2.inclusive ? `greater than or equal to ` : `greater than `}${issue2.minimum}`;
+            message3 = `Number must be ${issue2.exact ? `exactly equal to ` : issue2.inclusive ? `greater than or equal to ` : `greater than `}${issue2.minimum}`;
           else if (issue2.type === "date")
-            message2 = `Date must be ${issue2.exact ? `exactly equal to ` : issue2.inclusive ? `greater than or equal to ` : `greater than `}${new Date(Number(issue2.minimum))}`;
+            message3 = `Date must be ${issue2.exact ? `exactly equal to ` : issue2.inclusive ? `greater than or equal to ` : `greater than `}${new Date(Number(issue2.minimum))}`;
           else
-            message2 = "Invalid input";
+            message3 = "Invalid input";
           break;
         case ZodIssueCode.too_big:
           if (issue2.type === "array")
-            message2 = `Array must contain ${issue2.exact ? `exactly` : issue2.inclusive ? `at most` : `less than`} ${issue2.maximum} element(s)`;
+            message3 = `Array must contain ${issue2.exact ? `exactly` : issue2.inclusive ? `at most` : `less than`} ${issue2.maximum} element(s)`;
           else if (issue2.type === "string")
-            message2 = `String must contain ${issue2.exact ? `exactly` : issue2.inclusive ? `at most` : `under`} ${issue2.maximum} character(s)`;
+            message3 = `String must contain ${issue2.exact ? `exactly` : issue2.inclusive ? `at most` : `under`} ${issue2.maximum} character(s)`;
           else if (issue2.type === "number")
-            message2 = `Number must be ${issue2.exact ? `exactly` : issue2.inclusive ? `less than or equal to` : `less than`} ${issue2.maximum}`;
+            message3 = `Number must be ${issue2.exact ? `exactly` : issue2.inclusive ? `less than or equal to` : `less than`} ${issue2.maximum}`;
           else if (issue2.type === "bigint")
-            message2 = `BigInt must be ${issue2.exact ? `exactly` : issue2.inclusive ? `less than or equal to` : `less than`} ${issue2.maximum}`;
+            message3 = `BigInt must be ${issue2.exact ? `exactly` : issue2.inclusive ? `less than or equal to` : `less than`} ${issue2.maximum}`;
           else if (issue2.type === "date")
-            message2 = `Date must be ${issue2.exact ? `exactly` : issue2.inclusive ? `smaller than or equal to` : `smaller than`} ${new Date(Number(issue2.maximum))}`;
+            message3 = `Date must be ${issue2.exact ? `exactly` : issue2.inclusive ? `smaller than or equal to` : `smaller than`} ${new Date(Number(issue2.maximum))}`;
           else
-            message2 = "Invalid input";
+            message3 = "Invalid input";
           break;
         case ZodIssueCode.custom:
-          message2 = `Invalid input`;
+          message3 = `Invalid input`;
           break;
         case ZodIssueCode.invalid_intersection_types:
-          message2 = `Intersection results could not be merged`;
+          message3 = `Intersection results could not be merged`;
           break;
         case ZodIssueCode.not_multiple_of:
-          message2 = `Number must be a multiple of ${issue2.multipleOf}`;
+          message3 = `Number must be a multiple of ${issue2.multipleOf}`;
           break;
         case ZodIssueCode.not_finite:
-          message2 = "Number must be finite";
+          message3 = "Number must be finite";
           break;
         default:
-          message2 = _ctx.defaultError;
+          message3 = _ctx.defaultError;
           util.assertNever(issue2);
       }
-      return { message: message2 };
+      return { message: message3 };
     };
     en_default = errorMap;
   }
@@ -8815,8 +8901,8 @@ var errorUtil;
 var init_errorUtil = __esm({
   "node_modules/.pnpm/zod@4.6.7/node_modules/zod/v3/helpers/errorUtil.js"() {
     (function(errorUtil2) {
-      errorUtil2.errToObj = (message2) => typeof message2 === "string" ? { message: message2 } : message2 || {};
-      errorUtil2.toString = (message2) => typeof message2 === "string" ? message2 : message2?.message;
+      errorUtil2.errToObj = (message3) => typeof message3 === "string" ? { message: message3 } : message3 || {};
+      errorUtil2.toString = (message3) => typeof message3 === "string" ? message3 : message3?.message;
     })(errorUtil || (errorUtil = {}));
   }
 });
@@ -8832,16 +8918,16 @@ function processCreateParams(params) {
   if (errorMap2)
     return { errorMap: errorMap2, description };
   const customMap = (iss, ctx) => {
-    const { message: message2 } = params;
+    const { message: message3 } = params;
     if (iss.code === "invalid_enum_value") {
-      return { message: message2 ?? ctx.defaultError };
+      return { message: message3 ?? ctx.defaultError };
     }
     if (typeof ctx.data === "undefined") {
-      return { message: message2 ?? required_error ?? ctx.defaultError };
+      return { message: message3 ?? required_error ?? ctx.defaultError };
     }
     if (iss.code !== "invalid_type")
       return { message: ctx.defaultError };
-    return { message: message2 ?? invalid_type_error ?? ctx.defaultError };
+    return { message: message3 ?? invalid_type_error ?? ctx.defaultError };
   };
   return { errorMap: customMap, description };
 }
@@ -9158,14 +9244,14 @@ var init_types = __esm({
         const result = await (isAsync(maybeAsyncResult) ? maybeAsyncResult : Promise.resolve(maybeAsyncResult));
         return handleResult(ctx, result);
       }
-      refine(check2, message2) {
+      refine(check2, message3) {
         const getIssueProperties = (val) => {
-          if (typeof message2 === "string" || typeof message2 === "undefined") {
-            return { message: message2 };
-          } else if (typeof message2 === "function") {
-            return message2(val);
+          if (typeof message3 === "string" || typeof message3 === "undefined") {
+            return { message: message3 };
+          } else if (typeof message3 === "function") {
+            return message3(val);
           } else {
-            return message2;
+            return message3;
           }
         };
         return this._refinement((val, ctx) => {
@@ -9638,11 +9724,11 @@ var init_types = __esm({
         }
         return { status: status.value, value: input2.data };
       }
-      _regex(regex, validation, message2) {
+      _regex(regex, validation, message3) {
         return this.refinement((data) => regex.test(data), {
           validation,
           code: ZodIssueCode.invalid_string,
-          ...errorUtil.errToObj(message2)
+          ...errorUtil.errToObj(message3)
         });
       }
       _addCheck(check2) {
@@ -9651,37 +9737,37 @@ var init_types = __esm({
           checks: [...this._def.checks, check2]
         });
       }
-      email(message2) {
-        return this._addCheck({ kind: "email", ...errorUtil.errToObj(message2) });
+      email(message3) {
+        return this._addCheck({ kind: "email", ...errorUtil.errToObj(message3) });
       }
-      url(message2) {
-        return this._addCheck({ kind: "url", ...errorUtil.errToObj(message2) });
+      url(message3) {
+        return this._addCheck({ kind: "url", ...errorUtil.errToObj(message3) });
       }
-      emoji(message2) {
-        return this._addCheck({ kind: "emoji", ...errorUtil.errToObj(message2) });
+      emoji(message3) {
+        return this._addCheck({ kind: "emoji", ...errorUtil.errToObj(message3) });
       }
-      uuid(message2) {
-        return this._addCheck({ kind: "uuid", ...errorUtil.errToObj(message2) });
+      uuid(message3) {
+        return this._addCheck({ kind: "uuid", ...errorUtil.errToObj(message3) });
       }
-      nanoid(message2) {
-        return this._addCheck({ kind: "nanoid", ...errorUtil.errToObj(message2) });
+      nanoid(message3) {
+        return this._addCheck({ kind: "nanoid", ...errorUtil.errToObj(message3) });
       }
-      cuid(message2) {
-        return this._addCheck({ kind: "cuid", ...errorUtil.errToObj(message2) });
+      cuid(message3) {
+        return this._addCheck({ kind: "cuid", ...errorUtil.errToObj(message3) });
       }
-      cuid2(message2) {
-        return this._addCheck({ kind: "cuid2", ...errorUtil.errToObj(message2) });
+      cuid2(message3) {
+        return this._addCheck({ kind: "cuid2", ...errorUtil.errToObj(message3) });
       }
-      ulid(message2) {
-        return this._addCheck({ kind: "ulid", ...errorUtil.errToObj(message2) });
+      ulid(message3) {
+        return this._addCheck({ kind: "ulid", ...errorUtil.errToObj(message3) });
       }
-      base64(message2) {
-        return this._addCheck({ kind: "base64", ...errorUtil.errToObj(message2) });
+      base64(message3) {
+        return this._addCheck({ kind: "base64", ...errorUtil.errToObj(message3) });
       }
-      base64url(message2) {
+      base64url(message3) {
         return this._addCheck({
           kind: "base64url",
-          ...errorUtil.errToObj(message2)
+          ...errorUtil.errToObj(message3)
         });
       }
       jwt(options) {
@@ -9711,8 +9797,8 @@ var init_types = __esm({
           ...errorUtil.errToObj(options?.message)
         });
       }
-      date(message2) {
-        return this._addCheck({ kind: "date", message: message2 });
+      date(message3) {
+        return this._addCheck({ kind: "date", message: message3 });
       }
       time(options) {
         if (typeof options === "string") {
@@ -9728,14 +9814,14 @@ var init_types = __esm({
           ...errorUtil.errToObj(options?.message)
         });
       }
-      duration(message2) {
-        return this._addCheck({ kind: "duration", ...errorUtil.errToObj(message2) });
+      duration(message3) {
+        return this._addCheck({ kind: "duration", ...errorUtil.errToObj(message3) });
       }
-      regex(regex, message2) {
+      regex(regex, message3) {
         return this._addCheck({
           kind: "regex",
           regex,
-          ...errorUtil.errToObj(message2)
+          ...errorUtil.errToObj(message3)
         });
       }
       includes(value, options) {
@@ -9746,46 +9832,46 @@ var init_types = __esm({
           ...errorUtil.errToObj(options?.message)
         });
       }
-      startsWith(value, message2) {
+      startsWith(value, message3) {
         return this._addCheck({
           kind: "startsWith",
           value,
-          ...errorUtil.errToObj(message2)
+          ...errorUtil.errToObj(message3)
         });
       }
-      endsWith(value, message2) {
+      endsWith(value, message3) {
         return this._addCheck({
           kind: "endsWith",
           value,
-          ...errorUtil.errToObj(message2)
+          ...errorUtil.errToObj(message3)
         });
       }
-      min(minLength, message2) {
+      min(minLength, message3) {
         return this._addCheck({
           kind: "min",
           value: minLength,
-          ...errorUtil.errToObj(message2)
+          ...errorUtil.errToObj(message3)
         });
       }
-      max(maxLength, message2) {
+      max(maxLength, message3) {
         return this._addCheck({
           kind: "max",
           value: maxLength,
-          ...errorUtil.errToObj(message2)
+          ...errorUtil.errToObj(message3)
         });
       }
-      length(len, message2) {
+      length(len, message3) {
         return this._addCheck({
           kind: "length",
           value: len,
-          ...errorUtil.errToObj(message2)
+          ...errorUtil.errToObj(message3)
         });
       }
       /**
        * Equivalent to `.min(1)`
        */
-      nonempty(message2) {
-        return this.min(1, errorUtil.errToObj(message2));
+      nonempty(message3) {
+        return this.min(1, errorUtil.errToObj(message3));
       }
       trim() {
         return new _ZodString2({
@@ -9970,19 +10056,19 @@ var init_types = __esm({
         }
         return { status: status.value, value: input2.data };
       }
-      gte(value, message2) {
-        return this.setLimit("min", value, true, errorUtil.toString(message2));
+      gte(value, message3) {
+        return this.setLimit("min", value, true, errorUtil.toString(message3));
       }
-      gt(value, message2) {
-        return this.setLimit("min", value, false, errorUtil.toString(message2));
+      gt(value, message3) {
+        return this.setLimit("min", value, false, errorUtil.toString(message3));
       }
-      lte(value, message2) {
-        return this.setLimit("max", value, true, errorUtil.toString(message2));
+      lte(value, message3) {
+        return this.setLimit("max", value, true, errorUtil.toString(message3));
       }
-      lt(value, message2) {
-        return this.setLimit("max", value, false, errorUtil.toString(message2));
+      lt(value, message3) {
+        return this.setLimit("max", value, false, errorUtil.toString(message3));
       }
-      setLimit(kind, value, inclusive, message2) {
+      setLimit(kind, value, inclusive, message3) {
         return new _ZodNumber({
           ...this._def,
           checks: [
@@ -9991,7 +10077,7 @@ var init_types = __esm({
               kind,
               value,
               inclusive,
-              message: errorUtil.toString(message2)
+              message: errorUtil.toString(message3)
             }
           ]
         });
@@ -10002,68 +10088,68 @@ var init_types = __esm({
           checks: [...this._def.checks, check2]
         });
       }
-      int(message2) {
+      int(message3) {
         return this._addCheck({
           kind: "int",
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      positive(message2) {
+      positive(message3) {
         return this._addCheck({
           kind: "min",
           value: 0,
           inclusive: false,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      negative(message2) {
+      negative(message3) {
         return this._addCheck({
           kind: "max",
           value: 0,
           inclusive: false,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      nonpositive(message2) {
+      nonpositive(message3) {
         return this._addCheck({
           kind: "max",
           value: 0,
           inclusive: true,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      nonnegative(message2) {
+      nonnegative(message3) {
         return this._addCheck({
           kind: "min",
           value: 0,
           inclusive: true,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      multipleOf(value, message2) {
+      multipleOf(value, message3) {
         return this._addCheck({
           kind: "multipleOf",
           value,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      finite(message2) {
+      finite(message3) {
         return this._addCheck({
           kind: "finite",
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      safe(message2) {
+      safe(message3) {
         return this._addCheck({
           kind: "min",
           inclusive: true,
           value: Number.MIN_SAFE_INTEGER,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         })._addCheck({
           kind: "max",
           inclusive: true,
           value: Number.MAX_SAFE_INTEGER,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
       get minValue() {
@@ -10186,19 +10272,19 @@ var init_types = __esm({
         });
         return INVALID;
       }
-      gte(value, message2) {
-        return this.setLimit("min", value, true, errorUtil.toString(message2));
+      gte(value, message3) {
+        return this.setLimit("min", value, true, errorUtil.toString(message3));
       }
-      gt(value, message2) {
-        return this.setLimit("min", value, false, errorUtil.toString(message2));
+      gt(value, message3) {
+        return this.setLimit("min", value, false, errorUtil.toString(message3));
       }
-      lte(value, message2) {
-        return this.setLimit("max", value, true, errorUtil.toString(message2));
+      lte(value, message3) {
+        return this.setLimit("max", value, true, errorUtil.toString(message3));
       }
-      lt(value, message2) {
-        return this.setLimit("max", value, false, errorUtil.toString(message2));
+      lt(value, message3) {
+        return this.setLimit("max", value, false, errorUtil.toString(message3));
       }
-      setLimit(kind, value, inclusive, message2) {
+      setLimit(kind, value, inclusive, message3) {
         return new _ZodBigInt({
           ...this._def,
           checks: [
@@ -10207,7 +10293,7 @@ var init_types = __esm({
               kind,
               value,
               inclusive,
-              message: errorUtil.toString(message2)
+              message: errorUtil.toString(message3)
             }
           ]
         });
@@ -10218,43 +10304,43 @@ var init_types = __esm({
           checks: [...this._def.checks, check2]
         });
       }
-      positive(message2) {
+      positive(message3) {
         return this._addCheck({
           kind: "min",
           value: BigInt(0),
           inclusive: false,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      negative(message2) {
+      negative(message3) {
         return this._addCheck({
           kind: "max",
           value: BigInt(0),
           inclusive: false,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      nonpositive(message2) {
+      nonpositive(message3) {
         return this._addCheck({
           kind: "max",
           value: BigInt(0),
           inclusive: true,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      nonnegative(message2) {
+      nonnegative(message3) {
         return this._addCheck({
           kind: "min",
           value: BigInt(0),
           inclusive: true,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      multipleOf(value, message2) {
+      multipleOf(value, message3) {
         return this._addCheck({
           kind: "multipleOf",
           value,
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
       get minValue() {
@@ -10377,18 +10463,18 @@ var init_types = __esm({
           checks: [...this._def.checks, check2]
         });
       }
-      min(minDate, message2) {
+      min(minDate, message3) {
         return this._addCheck({
           kind: "min",
           value: minDate.getTime(),
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
-      max(maxDate, message2) {
+      max(maxDate, message3) {
         return this._addCheck({
           kind: "max",
           value: maxDate.getTime(),
-          message: errorUtil.toString(message2)
+          message: errorUtil.toString(message3)
         });
       }
       get minDate() {
@@ -10620,26 +10706,26 @@ var init_types = __esm({
       get element() {
         return this._def.type;
       }
-      min(minLength, message2) {
+      min(minLength, message3) {
         return new _ZodArray({
           ...this._def,
-          minLength: { value: minLength, message: errorUtil.toString(message2) }
+          minLength: { value: minLength, message: errorUtil.toString(message3) }
         });
       }
-      max(maxLength, message2) {
+      max(maxLength, message3) {
         return new _ZodArray({
           ...this._def,
-          maxLength: { value: maxLength, message: errorUtil.toString(message2) }
+          maxLength: { value: maxLength, message: errorUtil.toString(message3) }
         });
       }
-      length(len, message2) {
+      length(len, message3) {
         return new _ZodArray({
           ...this._def,
-          exactLength: { value: len, message: errorUtil.toString(message2) }
+          exactLength: { value: len, message: errorUtil.toString(message3) }
         });
       }
-      nonempty(message2) {
-        return this.min(1, message2);
+      nonempty(message3) {
+        return this.min(1, message3);
       }
     };
     ZodArray.create = (schema, params) => {
@@ -10756,17 +10842,17 @@ var init_types = __esm({
       get shape() {
         return this._def.shape();
       }
-      strict(message2) {
+      strict(message3) {
         errorUtil.errToObj;
         return new _ZodObject({
           ...this._def,
           unknownKeys: "strict",
-          ...message2 !== void 0 ? {
+          ...message3 !== void 0 ? {
             errorMap: (issue2, ctx) => {
               const defaultError = this._def.errorMap?.(issue2, ctx).message ?? ctx.defaultError;
               if (issue2.code === "unrecognized_keys")
                 return {
-                  message: errorUtil.errToObj(message2).message ?? defaultError
+                  message: errorUtil.errToObj(message3).message ?? defaultError
                 };
               return {
                 message: defaultError
@@ -11484,23 +11570,23 @@ var init_types = __esm({
           return finalizeSet(elements);
         }
       }
-      min(minSize, message2) {
+      min(minSize, message3) {
         return new _ZodSet({
           ...this._def,
-          minSize: { value: minSize, message: errorUtil.toString(message2) }
+          minSize: { value: minSize, message: errorUtil.toString(message3) }
         });
       }
-      max(maxSize, message2) {
+      max(maxSize, message3) {
         return new _ZodSet({
           ...this._def,
-          maxSize: { value: maxSize, message: errorUtil.toString(message2) }
+          maxSize: { value: maxSize, message: errorUtil.toString(message3) }
         });
       }
-      size(size, message2) {
-        return this.min(size, message2).max(size, message2);
+      size(size, message3) {
+        return this.min(size, message3).max(size, message3);
       }
-      nonempty(message2) {
-        return this.min(1, message2);
+      nonempty(message3) {
+        return this.min(1, message3);
       }
     };
     ZodSet.create = (valueType, params) => {
@@ -12747,8 +12833,8 @@ function prefixIssues(path, issues) {
     return iss;
   });
 }
-function unwrapMessage(message2) {
-  return typeof message2 === "string" ? message2 : message2?.message;
+function unwrapMessage(message3) {
+  return typeof message3 === "string" ? message3 : message3?.message;
 }
 function sizeCaps(defChecks) {
   const caps = [];
@@ -12778,7 +12864,7 @@ function finalizeIssue(iss, ctx, config2) {
       iss.schema = iss.inst;
   }
   const schemaError = iss.schema !== iss.inst ? iss.schema?._zod.def?.error : void 0;
-  const message2 = iss.message ? iss.message : unwrapMessage(iss.inst?._zod.def?.error?.(iss)) ?? unwrapMessage(schemaError?.(iss)) ?? unwrapMessage(ctx?.error?.(iss)) ?? unwrapMessage(config2.customError?.(iss)) ?? unwrapMessage(config2.localeError?.(iss)) ?? "Invalid input";
+  const message3 = iss.message ? iss.message : unwrapMessage(iss.inst?._zod.def?.error?.(iss)) ?? unwrapMessage(schemaError?.(iss)) ?? unwrapMessage(ctx?.error?.(iss)) ?? unwrapMessage(config2.customError?.(iss)) ?? unwrapMessage(config2.localeError?.(iss)) ?? "Invalid input";
   const full = {};
   for (const k of Object.keys(iss)) {
     if (k === "inst" || k === "schema" || k === "continue" || k === "input" || k === "__proto__")
@@ -12786,7 +12872,7 @@ function finalizeIssue(iss, ctx, config2) {
     full[k] = iss[k];
   }
   full.path ?? (full.path = []);
-  full.message = message2;
+  full.message = message3;
   if (ctx?.reportInput) {
     full.input = iss.input;
   }
@@ -26703,8 +26789,8 @@ var init_compile = __esm({
     INVALID2 = /* @__PURE__ */ Symbol.for("zod.compile.invalid");
     FALLBACK_FLAG = /* @__PURE__ */ Symbol.for("zod.compile.fallback");
     ZodCompileAsyncError = class extends Error {
-      constructor(message2 = "z.compile does not support async refinements, transforms, or checks") {
-        super(message2);
+      constructor(message3 = "z.compile does not support async refinements, transforms, or checks") {
+        super(message3);
         this.name = "ZodCompileAsyncError";
       }
     };
@@ -27856,12 +27942,12 @@ function initializeContext(params) {
     external: params?.external ?? void 0
   };
 }
-function handleUnrepresentable(schema, ctx, json2, params, message2) {
-  const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema, path: params.path, message: message2 }) : ctx.unrepresentable;
+function handleUnrepresentable(schema, ctx, json2, params, message3) {
+  const result = typeof ctx.unrepresentable === "function" ? ctx.unrepresentable({ zodSchema: schema, path: params.path, message: message3 }) : ctx.unrepresentable;
   if (result === "any")
     return false;
   if (result === void 0 || result === "throw")
-    throw new Error(message2);
+    throw new Error(message3);
   Object.assign(json2, result);
   return true;
 }
@@ -34459,8 +34545,8 @@ var init_types2 = __esm({
       CreateTaskResultSchema
     ]);
     McpError = class _McpError extends Error {
-      constructor(code, message2, data) {
-        super(`MCP error ${code}: ${message2}`);
+      constructor(code, message3, data) {
+        super(`MCP error ${code}: ${message3}`);
         this.code = code;
         this.data = data;
         this.name = "McpError";
@@ -34468,19 +34554,19 @@ var init_types2 = __esm({
       /**
        * Factory method to create the appropriate error type based on the error code and data
        */
-      static fromError(code, message2, data) {
+      static fromError(code, message3, data) {
         if (code === ErrorCode.UrlElicitationRequired && data) {
           const errorData = data;
           if (errorData.elicitations) {
-            return new UrlElicitationRequiredError(errorData.elicitations, message2);
+            return new UrlElicitationRequiredError(errorData.elicitations, message3);
           }
         }
-        return new _McpError(code, message2, data);
+        return new _McpError(code, message3, data);
       }
     };
     UrlElicitationRequiredError = class extends McpError {
-      constructor(elicitations, message2 = `URL elicitation${elicitations.length > 1 ? "s" : ""} required`) {
-        super(ErrorCode.UrlElicitationRequired, message2, {
+      constructor(elicitations, message3 = `URL elicitation${elicitations.length > 1 ? "s" : ""} required`) {
+        super(ErrorCode.UrlElicitationRequired, message3, {
           elicitations
         });
       }
@@ -35053,7 +35139,7 @@ function escapeNonAlphaNumeric(source) {
   }
   return result;
 }
-function addFormat(schema, value, message2, refs) {
+function addFormat(schema, value, message3, refs) {
   if (schema.format || schema.anyOf?.some((x) => x.format)) {
     if (!schema.anyOf) {
       schema.anyOf = [];
@@ -35075,13 +35161,13 @@ function addFormat(schema, value, message2, refs) {
     }
     schema.anyOf.push({
       format: value,
-      ...message2 && refs.errorMessages && { errorMessage: { format: message2 } }
+      ...message3 && refs.errorMessages && { errorMessage: { format: message3 } }
     });
   } else {
-    setResponseValueAndErrors(schema, "format", value, message2, refs);
+    setResponseValueAndErrors(schema, "format", value, message3, refs);
   }
 }
-function addPattern2(schema, regex, message2, refs) {
+function addPattern2(schema, regex, message3, refs) {
   if (schema.pattern || schema.allOf?.some((x) => x.pattern)) {
     if (!schema.allOf) {
       schema.allOf = [];
@@ -35103,10 +35189,10 @@ function addPattern2(schema, regex, message2, refs) {
     }
     schema.allOf.push({
       pattern: stringifyRegExpWithFlags(regex, refs),
-      ...message2 && refs.errorMessages && { errorMessage: { pattern: message2 } }
+      ...message3 && refs.errorMessages && { errorMessage: { pattern: message3 } }
     });
   } else {
-    setResponseValueAndErrors(schema, "pattern", stringifyRegExpWithFlags(regex, refs), message2, refs);
+    setResponseValueAndErrors(schema, "pattern", stringifyRegExpWithFlags(regex, refs), message3, refs);
   }
 }
 function stringifyRegExpWithFlags(regex, refs) {
@@ -36196,15 +36282,15 @@ var init_protocol = __esm({
                 let queuedMessage;
                 while (queuedMessage = await this._taskMessageQueue.dequeue(taskId, extra.sessionId)) {
                   if (queuedMessage.type === "response" || queuedMessage.type === "error") {
-                    const message2 = queuedMessage.message;
-                    const requestId = message2.id;
+                    const message3 = queuedMessage.message;
+                    const requestId = message3.id;
                     const resolver = this._requestResolvers.get(requestId);
                     if (resolver) {
                       this._requestResolvers.delete(requestId);
                       if (queuedMessage.type === "response") {
-                        resolver(message2);
+                        resolver(message3);
                       } else {
-                        const errorMessage = message2;
+                        const errorMessage = message3;
                         const error62 = new McpError(errorMessage.error.code, errorMessage.error.message, errorMessage.error.data);
                         resolver(error62);
                       }
@@ -36343,16 +36429,16 @@ var init_protocol = __esm({
           this._onerror(error62);
         };
         const _onmessage = this._transport?.onmessage;
-        this._transport.onmessage = (message2, extra) => {
-          _onmessage?.(message2, extra);
-          if (isJSONRPCResultResponse(message2) || isJSONRPCErrorResponse(message2)) {
-            this._onresponse(message2);
-          } else if (isJSONRPCRequest(message2)) {
-            this._onrequest(message2, extra);
-          } else if (isJSONRPCNotification(message2)) {
-            this._onnotification(message2);
+        this._transport.onmessage = (message3, extra) => {
+          _onmessage?.(message3, extra);
+          if (isJSONRPCResultResponse(message3) || isJSONRPCErrorResponse(message3)) {
+            this._onresponse(message3);
+          } else if (isJSONRPCRequest(message3)) {
+            this._onrequest(message3, extra);
+          } else if (isJSONRPCNotification(message3)) {
+            this._onnotification(message3);
           } else {
-            this._onerror(new Error(`Unknown message type: ${JSON.stringify(message2)}`));
+            this._onerror(new Error(`Unknown message type: ${JSON.stringify(message3)}`));
           }
         };
         await this._transport.start();
@@ -36981,12 +37067,12 @@ var init_protocol = __esm({
        * the error appropriately (e.g., by failing the task, logging, etc.). The Protocol layer
        * simply propagates the error.
        */
-      async _enqueueTaskMessage(taskId, message2, sessionId) {
+      async _enqueueTaskMessage(taskId, message3, sessionId) {
         if (!this._taskStore || !this._taskMessageQueue) {
           throw new Error("Cannot enqueue task message: taskStore and taskMessageQueue are not configured");
         }
         const maxQueueSize = this._options?.maxTaskQueueSize;
-        await this._taskMessageQueue.enqueue(taskId, message2, sessionId ?? this._transport?.sessionId, maxQueueSize);
+        await this._taskMessageQueue.enqueue(taskId, message3, sessionId ?? this._transport?.sessionId, maxQueueSize);
       }
       /**
        * Clears the message queue for a task and rejects any pending request resolvers.
@@ -36996,9 +37082,9 @@ var init_protocol = __esm({
       async _clearTaskQueue(taskId, sessionId) {
         if (this._taskMessageQueue) {
           const messages = await this._taskMessageQueue.dequeueAll(taskId, sessionId);
-          for (const message2 of messages) {
-            if (message2.type === "request" && isJSONRPCRequest(message2.message)) {
-              const requestId = message2.message.id;
+          for (const message3 of messages) {
+            if (message3.type === "request" && isJSONRPCRequest(message3.message)) {
+              const requestId = message3.message.id;
               const resolver = this._requestResolvers.get(requestId);
               if (resolver) {
                 resolver(new McpError(ErrorCode.InternalError, "Task cancelled or completed"));
@@ -38439,12 +38525,12 @@ var require_errors2 = __commonJS({
       }
       return [E.schemaPath, schPath];
     }
-    function extraErrorProps(cxt, { params, message: message2 }, keyValues) {
+    function extraErrorProps(cxt, { params, message: message3 }, keyValues) {
       const { keyword, data, schemaValue, it } = cxt;
       const { opts, propertyName, topSchemaRef, schemaPath } = it;
       keyValues.push([E.keyword, keyword], [E.params, typeof params == "function" ? params(cxt) : params || (0, codegen_1._)`{}`]);
       if (opts.messages) {
-        keyValues.push([E.message, typeof message2 == "function" ? message2(cxt) : message2]);
+        keyValues.push([E.message, typeof message3 == "function" ? message3(cxt) : message3]);
       }
       if (opts.verbose) {
         keyValues.push([E.schema, schemaValue], [E.parentSchema, (0, codegen_1._)`${topSchemaRef}${schemaPath}`], [names_1.default.data, data]);
@@ -41630,11 +41716,11 @@ var require_core = __commonJS({
         }
         const valid = this.validate($schema, schema);
         if (!valid && throwOrLogError) {
-          const message2 = "schema is invalid: " + this.errorsText();
+          const message3 = "schema is invalid: " + this.errorsText();
           if (this.opts.validateSchema === "log")
-            this.logger.error(message2);
+            this.logger.error(message3);
           else
-            throw new Error(message2);
+            throw new Error(message3);
         }
         return valid;
       }
@@ -46021,6 +46107,23 @@ var init_package = __esm({
       name: "mdticket",
       version: "0.1.0",
       description: "Markdown tickets and a kanban board driven by coding agents",
+      license: "MIT",
+      author: "Luiz Lahr",
+      homepage: "https://github.com/luizlahr/MDTicket#readme",
+      repository: {
+        type: "git",
+        url: "git+https://github.com/luizlahr/MDTicket.git"
+      },
+      bugs: "https://github.com/luizlahr/MDTicket/issues",
+      keywords: [
+        "claude-code",
+        "claude-code-plugin",
+        "kanban",
+        "markdown",
+        "tickets",
+        "agents",
+        "mcp"
+      ],
       type: "module",
       bin: {
         mdticket: "./src/cli/main.ts"
@@ -46142,6 +46245,8 @@ var init_server3 = __esm({
               status: job.status,
               round: job.round,
               ...job.model === void 0 ? {} : { model: job.model },
+              ...job.risk === void 0 ? {} : { risk: job.risk },
+              ...job.pr === void 0 ? {} : { pr: job.pr },
               cost_usd: job.cost.total,
               ...note === void 0 ? {} : { statusNote: note },
               ...reviews.length === 0 ? {} : { reviews }
@@ -46191,6 +46296,11 @@ var init_server3 = __esm({
         { id, text: external_exports.string() },
         (root2, args) => record2(root2, args.id, { type: "note", text: args.text })
       ),
+      rate: tool(
+        "Rate how risky this ticket's change is, before you change anything. low: contained change, easy to verify, nothing sensitive. medium: several files or behaviours, or shared code. high: data, money, auth, permissions, migrations, concurrency, CI or deploy config, new dependencies, on-disk formats, or anything hard to undo. extreme: production data or infrastructure, security boundaries, irreversible or bulk destructive changes. low and medium are squash-merged for you once the reviews pass; high and extreme leave the pull request open for a human.",
+        { id, level: external_exports.enum(RISK_LEVELS), note: external_exports.string().optional().describe("Why it is rated that way") },
+        (root2, args) => record2(root2, args.id, { type: "rated", risk: args.level, ...args.note === void 0 ? {} : { note: args.note } })
+      ),
       flag: tool(
         "Ask a human to decide something you cannot settle yourself; the ticket shows as waiting. After flagging, stop and end your turn: the human answers with notes and resumes you.",
         { id, question: external_exports.string().describe("What the human needs to decide, with the options you see") },
@@ -46237,8 +46347,8 @@ var init_server3 = __esm({
 function deserializeMessage(line) {
   return JSONRPCMessageSchema.parse(JSON.parse(line));
 }
-function serializeMessage(message2) {
-  return JSON.stringify(message2) + "\n";
+function serializeMessage(message3) {
+  return JSON.stringify(message3) + "\n";
 }
 var STDIO_DEFAULT_MAX_BUFFER_SIZE, ReadBuffer;
 var init_stdio = __esm({
@@ -46320,11 +46430,11 @@ var init_stdio2 = __esm({
       processReadBuffer() {
         while (true) {
           try {
-            const message2 = this._readBuffer.readMessage();
-            if (message2 === null) {
+            const message3 = this._readBuffer.readMessage();
+            if (message3 === null) {
               break;
             }
-            this.onmessage?.(message2);
+            this.onmessage?.(message3);
           } catch (error62) {
             this.onerror?.(error62);
           }
@@ -46340,9 +46450,9 @@ var init_stdio2 = __esm({
         this._readBuffer.clear();
         this.onclose?.();
       }
-      send(message2) {
+      send(message3) {
         return new Promise((resolve4) => {
-          const json2 = serializeMessage(message2);
+          const json2 = serializeMessage(message3);
           if (this._stdout.write(json2)) {
             resolve4();
           } else {
@@ -46357,7 +46467,7 @@ var init_stdio2 = __esm({
 // src/cli/main.ts
 init_board();
 init_config();
-import { join as join10, relative } from "node:path";
+import { join as join11, relative } from "node:path";
 import { parseArgs } from "node:util";
 
 // src/core/init.ts
@@ -46541,23 +46651,84 @@ async function validateProject(root2) {
   return problems;
 }
 
+// src/server/lock.ts
+init_jobs();
+init_parse();
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdir as mkdir4, readFile as readFile4 } from "node:fs/promises";
+import { join as join6 } from "node:path";
+var ANSWER_TIMEOUT_MS = 2e3;
+function boardPath(root2) {
+  return join6(root2, ".jobs", "board.json");
+}
+async function readBoardFile(root2) {
+  let text2;
+  try {
+    text2 = await readFile4(boardPath(root2), "utf8");
+  } catch (error62) {
+    if (isErrnoCode(error62, "ENOENT")) return void 0;
+    throw error62;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(text2);
+  } catch {
+    return void 0;
+  }
+  if (!isRecord(parsed) || !isFiniteNumber(parsed["pid"]) || !isNonEmptyString(parsed["url"])) return void 0;
+  return { pid: parsed["pid"], url: parsed["url"] };
+}
+function running(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error62) {
+    return isErrnoCode(error62, "EPERM");
+  }
+}
+async function answers(url2) {
+  try {
+    return (await fetch(`${url2}/api/board`, { signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS) })).ok;
+  } catch {
+    return false;
+  }
+}
+async function liveBoardUrl(root2) {
+  const file2 = await readBoardFile(root2);
+  if (file2 === void 0 || !running(file2.pid)) return void 0;
+  return await answers(file2.url) ? file2.url : void 0;
+}
+async function claimBoard(root2, url2) {
+  await mkdir4(join6(root2, ".jobs"), { recursive: true });
+  await ensureIgnored(root2, ".jobs");
+  writeFileSync(boardPath(root2), `${JSON.stringify({ pid: process.pid, url: url2 })}
+`);
+}
+function releaseBoard(root2) {
+  try {
+    const parsed = JSON.parse(readFileSync(boardPath(root2), "utf8"));
+    if (isRecord(parsed) && parsed["pid"] === process.pid) unlinkSync(boardPath(root2));
+  } catch {
+  }
+}
+
 // src/server/server.ts
 init_board();
 init_parse();
 init_ticket();
 import { watch as watch2 } from "node:fs";
-import { readFile as readFile4, stat as stat2 } from "node:fs/promises";
+import { readFile as readFile5, stat as stat2 } from "node:fs/promises";
 import { createServer } from "node:http";
-import { extname, join as join9, resolve as resolve3, sep } from "node:path";
+import { extname, join as join10, resolve as resolve3, sep } from "node:path";
 
 // src/location.ts
-import { dirname as dirname3, join as join6 } from "node:path";
+import { dirname as dirname3, join as join7 } from "node:path";
 import { fileURLToPath } from "node:url";
 var self = fileURLToPath(import.meta.url);
 var here = dirname3(self);
 var bundled = self.endsWith(".js");
-var CLI_ENTRY = bundled ? self : join6(here, "cli", "main.ts");
-var WEB_DIR = bundled ? join6(here, "web") : join6(here, "..", "web", "dist");
+var CLI_ENTRY = bundled ? self : join7(here, "cli", "main.ts");
+var WEB_DIR = bundled ? join7(here, "web") : join7(here, "..", "web", "dist");
 
 // src/runner/runner.ts
 init_board();
@@ -46567,8 +46738,8 @@ init_parse();
 init_ticket();
 import { spawn } from "node:child_process";
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { mkdir as mkdir4, rename as rename2, writeFile as writeFile3 } from "node:fs/promises";
-import { delimiter, join as join8 } from "node:path";
+import { mkdir as mkdir5, rename as rename2, writeFile as writeFile3 } from "node:fs/promises";
+import { delimiter, join as join9 } from "node:path";
 import { createInterface } from "node:readline";
 
 // src/runner/claude.ts
@@ -46581,6 +46752,7 @@ var MCP_TOOLS = [
   "create_ticket",
   "update_section",
   "add_note",
+  "rate",
   "flag",
   "start_round",
   "set_reviews",
@@ -46589,19 +46761,53 @@ var MCP_TOOLS = [
   "move_ticket"
 ].map((name) => `mcp__plugin_mdticket_mdticket__${name}`);
 var NOTE_LIMIT = 200;
-function startPrompt({ command, id: id2, ticketFile, context }) {
+var RISK_RUBRIC = [
+  "| Risk | Meaning |",
+  "| --- | --- |",
+  "| low | Contained change, easy to verify, nothing sensitive |",
+  "| medium | Several files or behaviours, or shared code |",
+  "| high | Data, money, auth, permissions, migrations, concurrency, CI/deploy config, new dependencies, on-disk formats, or anything hard to undo |",
+  "| extreme | Production data or infrastructure, security boundaries, irreversible or bulk destructive changes |"
+].join("\n");
+function rateStep(id2) {
+  return `Rate the ticket's risk before you change anything, with \`mdticket rate ${id2} <low|medium|high|extreme> --note "why"\`.
+
+${RISK_RUBRIC}
+
+Rate honestly: low and medium merge on their own once the reviews pass, high and extreme stop for a human.`;
+}
+function reviewStep(id2, reviews, maxRounds) {
+  const rounds = maxRounds === 1 ? "1 round" : `${maxRounds} rounds`;
+  return `Review the committed work. Run each of these as its own subagent with fresh context, in parallel:
+${reviews.map(({ name, instructions }) => `   - ${name}${instructions === void 0 ? "" : `: ${instructions}`}`).join("\n")}
+
+   Record the round as it goes:
+   - mdticket event ${id2} review_set '{"reviews":[${reviews.map((review) => JSON.stringify(review.name)).join(",")}]}' when the reviews start
+   - mdticket event ${id2} review_result '{"review":${JSON.stringify(reviews[0]?.name ?? "code")},"status":"failed","note":"why"}' for each one, with status success or failed
+
+   When any review fails: mdticket event ${id2} round_started, fix what it found, commit again, and rerun every review. Stop after ${rounds} and finish failed.`;
+}
+function startPrompt({ command, id: id2, ticketFile, context, rate, reviews, maxRounds, delivers }) {
+  const steps = [
+    ...rate ? [rateStep(id2)] : [],
+    "Do the work the ticket asks for, then commit it in your worktree with git add and git commit.",
+    ...reviews.length === 0 ? [] : [reviewStep(id2, reviews, maxRounds)],
+    `Finish with \`mdticket finish ${id2} success\`.${delivers ? " The runner then pushes your branch and opens the pull request; low and medium risk it also squash-merges." : " The ticket moves to the next column."}`
+  ];
   return `${command} ${id2}
 
 You are running headless for the MDTicket ticket ${id2}. Read it at ${ticketFile}; do not edit that file directly.
-You work in a git worktree on the ticket's own branch. Commit your changes there with git add and git commit before you finish with success. Do not push.
-Prefer the mdticket MCP tools (get_ticket, update_section, add_note, flag, finish and the rest) when you have them.
-Otherwise report progress with the mdticket CLI, which is on your PATH:
+You work in a git worktree on the ticket's own branch. Commit your changes there with git add and git commit. Never push and never open or merge a pull request: the runner does that.
+Prefer the mdticket MCP tools (get_ticket, rate, update_section, add_note, flag, set_reviews, review_result, start_round, finish and the rest) when you have them. Otherwise use the mdticket CLI, which is on your PATH.
+
+Work in this order.
+
+${steps.map((step2, i) => `${i + 1}. ${step2}`).join("\n\n")}
+
+At any point:
 - mdticket note ${id2} "what you did or found"
 - mdticket flag ${id2} "your question" when you need a human decision, then stop and end your turn
-- mdticket event ${id2} review_set '{"reviews":["security","api"]}' when reviews start
-- mdticket event ${id2} review_result '{"review":"api","status":"failed","note":"why"}' for each review result
-- mdticket event ${id2} round_started when you start a new round after failed reviews
-- mdticket finish ${id2} success when the work is done, or mdticket finish ${id2} failed --note "why" when it cannot be done
+- mdticket finish ${id2} failed --note "why" when the work cannot be done
 ${context === void 0 ? "" : `
 Context for this column: ${context}
 `}`;
@@ -46646,15 +46852,15 @@ function sum(record4, keys) {
   const values = keys.map((key) => record4[key]).filter(isFiniteNumber);
   return values.length === 0 ? void 0 : values.reduce((a, b) => a + b, 0);
 }
-function parseResult(message2) {
-  const subtype = isNonEmptyString(message2["subtype"]) ? message2["subtype"] : "unknown";
-  const isError = message2["is_error"] === true;
-  const text2 = isString(message2["result"]) ? oneLine(message2["result"]) : "";
-  const usage2 = isRecord(message2["usage"]) ? message2["usage"] : {};
+function parseResult(message3) {
+  const subtype = isNonEmptyString(message3["subtype"]) ? message3["subtype"] : "unknown";
+  const isError = message3["is_error"] === true;
+  const text2 = isString(message3["result"]) ? oneLine(message3["result"]) : "";
+  const usage2 = isRecord(message3["usage"]) ? message3["usage"] : {};
   const input_tokens = sum(usage2, ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]);
   const output_tokens = sum(usage2, ["output_tokens"]);
-  const duration_ms = message2["duration_ms"];
-  const modelUsage = isRecord(message2["modelUsage"]) ? message2["modelUsage"] : {};
+  const duration_ms = message3["duration_ms"];
+  const modelUsage = isRecord(message3["modelUsage"]) ? message3["modelUsage"] : {};
   const models = Object.fromEntries(
     Object.entries(modelUsage).flatMap(
       ([model, entry]) => isRecord(entry) && isFiniteNumber(entry["costUSD"]) ? [[model, entry["costUSD"]]] : []
@@ -46663,7 +46869,7 @@ function parseResult(message2) {
   return {
     ok: subtype === "success" && !isError,
     problem: isError && text2 !== "" ? text2 : subtype,
-    cost_usd: isFiniteNumber(message2["total_cost_usd"]) ? message2["total_cost_usd"] : 0,
+    cost_usd: isFiniteNumber(message3["total_cost_usd"]) ? message3["total_cost_usd"] : 0,
     models,
     ...input_tokens === void 0 ? {} : { input_tokens },
     ...output_tokens === void 0 ? {} : { output_tokens },
@@ -46671,17 +46877,17 @@ function parseResult(message2) {
   };
 }
 function readStreamLine(facts, line) {
-  let message2;
+  let message3;
   try {
-    message2 = JSON.parse(line);
+    message3 = JSON.parse(line);
   } catch {
     return facts;
   }
-  if (!isRecord(message2)) return facts;
-  if (message2["type"] === "system" && message2["subtype"] === "init" && isNonEmptyString(message2["model"])) {
-    return { ...facts, model: message2["model"] };
+  if (!isRecord(message3)) return facts;
+  if (message3["type"] === "system" && message3["subtype"] === "init" && isNonEmptyString(message3["model"])) {
+    return { ...facts, model: message3["model"] };
   }
-  if (message2["type"] === "result") return { ...facts, result: parseResult(message2) };
+  if (message3["type"] === "result") return { ...facts, result: parseResult(message3) };
   return facts;
 }
 function topModel(models) {
@@ -46709,35 +46915,21 @@ function settleEvents(events, { facts, failure: failure2, requestedModel }) {
   return [...usage2, finished];
 }
 
-// src/runner/trigger.ts
-function phaseCommand(config2, phase) {
-  if (config2.flow.mode === "single") return phase === config2.intake ? config2.flow.command : void 0;
-  return config2.columns.find((column) => column.name === phase)?.skill;
-}
-function enteredSinceLastRun({ meta: meta3, job: { events } }) {
-  const lastRun = events.findLastIndex((event) => event.type === "run_started");
-  const lastMove = events.findLastIndex((event) => event.type === "moved");
-  const move = events[lastMove];
-  if (move === void 0) return lastRun === -1;
-  return move.type === "moved" && move.to === meta3.phase && lastMove > lastRun;
-}
-function wantsRun(config2, ticket) {
-  const { meta: meta3, job, blockedBy } = ticket;
-  if (meta3.mode !== "agent") return void 0;
-  if (job.status === "working") return job.session === void 0 ? void 0 : { kind: "resume", session: job.session };
-  if (job.status === "waiting" || blockedBy.length > 0) return void 0;
-  const command = phaseCommand(config2, meta3.phase);
-  if (command === void 0 || !enteredSinceLastRun(ticket)) return void 0;
-  return { kind: "start", phase: meta3.phase, command };
-}
+// src/runner/deliver.ts
+init_board();
+init_config();
+init_jobs();
+init_parse();
+import { execFile as execFile3 } from "node:child_process";
+import { dirname as dirname5 } from "node:path";
 
 // src/runner/worktree.ts
 init_jobs();
 import { execFile as execFile2 } from "node:child_process";
 import { access as access4 } from "node:fs/promises";
-import { dirname as dirname4, join as join7 } from "node:path";
+import { dirname as dirname4, join as join8 } from "node:path";
 function worktreePath(root2, id2) {
-  return join7(root2, ".worktrees", id2);
+  return join8(root2, ".worktrees", id2);
 }
 function branchName(id2) {
   return `mdticket/${id2}`;
@@ -46760,7 +46952,7 @@ async function exists2(path) {
 async function ensureWorktree(root2, id2) {
   const path = worktreePath(root2, id2);
   await ensureIgnored(root2, ".worktrees");
-  if (await exists2(join7(path, ".git"))) return path;
+  if (await exists2(join8(path, ".git"))) return path;
   const repo = dirname4(root2);
   const branch = branchName(id2);
   await git(repo, ["worktree", "prune"]);
@@ -46768,26 +46960,159 @@ async function ensureWorktree(root2, id2) {
   await git(repo, ["worktree", "add", ...hasBranch ? [path, branch] : ["-b", branch, path]]);
   return path;
 }
+async function hasWorktree(root2, id2) {
+  return exists2(join8(worktreePath(root2, id2), ".git"));
+}
+async function worktreeIsDirty(root2, id2) {
+  if (!await hasWorktree(root2, id2)) return false;
+  return await git(worktreePath(root2, id2), ["status", "--porcelain"]) !== "";
+}
+async function removeWorktree(root2, id2, force = false) {
+  if (!await hasWorktree(root2, id2)) return;
+  const path = worktreePath(root2, id2);
+  await git(dirname4(root2), ["worktree", "remove", ...force ? ["--force"] : [], path]);
+}
+async function removeCleanWorktree(root2, id2) {
+  if (await worktreeIsDirty(root2, id2)) return;
+  await removeWorktree(root2, id2);
+}
+
+// src/runner/deliver.ts
+var MERGED_LEVELS = ["low", "medium"];
+var PR_URL = /\/pull\/(\d+)(?:[/?#]|$)/;
+function message(error62) {
+  return error62 instanceof Error ? error62.message : String(error62);
+}
+function gh({ ghBin, env }, cwd, args) {
+  return new Promise((resolve4, reject) => {
+    execFile3(ghBin, args, { cwd, ...env === void 0 ? {} : { env } }, (error62, stdout, stderr) => {
+      if (error62 === null) return resolve4(stdout.trim());
+      const reason = stderr.trim().split("\n").at(-1)?.trim() || error62.message;
+      reject(new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${reason}`));
+    });
+  });
+}
+function riskLine({ job }) {
+  const level = job.risk?.level ?? UNRATED_RISK;
+  if (job.risk === void 0) return `${level} (the run finished without rating it)`;
+  return job.risk.note === void 0 ? level : `${level} (${job.risk.note})`;
+}
+function pullRequestBody(ticket) {
+  const { job, meta: meta3 } = ticket;
+  const reviews = job.reviewsByRound.get(job.round) ?? [];
+  return [
+    `Ticket: ${meta3.id} ${meta3.title}`,
+    `Risk: ${riskLine(ticket)}`,
+    ...reviews.length === 0 ? [] : [
+      "",
+      `Reviews, round ${job.round}:`,
+      ...reviews.map(({ name, status, note }) => `- ${name}: ${status}${note === void 0 ? "" : ` (${note})`}`)
+    ],
+    "",
+    "Opened by the MDTicket runner."
+  ].join("\n");
+}
+function pullRequestFrom(output2) {
+  const line = output2.split("\n").map((text2) => text2.trim()).findLast((text2) => PR_URL.test(text2));
+  const number4 = Number(PR_URL.exec(line ?? "")?.[1]);
+  return line === void 0 || !Number.isInteger(number4) ? void 0 : { url: line, number: number4, merged: false };
+}
+async function existingPullRequest(delivery, repo, branch) {
+  const shown = await gh(delivery, repo, ["pr", "view", branch, "--json", "url"]).catch(() => "");
+  let parsed;
+  try {
+    parsed = JSON.parse(shown);
+  } catch {
+    return void 0;
+  }
+  const url2 = isRecord(parsed) && isNonEmptyString(parsed["url"]) ? parsed["url"] : "";
+  return pullRequestFrom(url2);
+}
+async function openPullRequest(delivery, ticket) {
+  const { root: root2 } = delivery;
+  const { id: id2, title } = ticket.meta;
+  const repo = dirname5(root2);
+  const branch = branchName(id2);
+  await git(repo, ["push", "origin", `${branch}:refs/heads/${branch}`]);
+  const created = await existingPullRequest(delivery, repo, branch) ?? pullRequestFrom(await gh(delivery, repo, ["pr", "create", "--head", branch, "--title", `${id2}: ${title}`, "--body", pullRequestBody(ticket)]));
+  if (created === void 0) throw new Error("gh pr create printed no pull request url");
+  await recordEvent(root2, id2, { type: "pr_opened", url: created.url, number: created.number });
+  return created;
+}
+async function mergePullRequest(delivery, id2, pr) {
+  const { root: root2 } = delivery;
+  const dirty = await worktreeIsDirty(root2, id2);
+  if (dirty) await recordEvent(root2, id2, { type: "note", text: "delivery: dropped uncommitted changes left in the worktree" });
+  await removeWorktree(root2, id2, dirty);
+  await gh(delivery, dirname5(root2), ["pr", "merge", String(pr.number), "--squash", "--delete-branch"]);
+  await recordEvent(root2, id2, { type: "merged" });
+}
+async function handToHuman(root2, id2, note) {
+  await recordEvent(root2, id2, { type: "note", text: note });
+  await moveTicket(root2, id2, NEED_HUMAN, "delivery");
+}
+async function deliver(delivery, ticket) {
+  const { root: root2 } = delivery;
+  const { id: id2 } = ticket.meta;
+  const level = ticket.job.risk?.level ?? UNRATED_RISK;
+  try {
+    const pr = ticket.job.pr ?? await openPullRequest(delivery, ticket);
+    if (!MERGED_LEVELS.includes(level)) {
+      await handToHuman(root2, id2, `delivery: ${riskLine(ticket)} risk, so a human merges or closes ${pr.url}`);
+      return;
+    }
+    if (!pr.merged) await mergePullRequest(delivery, id2, pr);
+    await moveTicket(root2, id2, DONE, "delivery");
+  } catch (error62) {
+    await handToHuman(root2, id2, `delivery: ${message(error62)}`);
+  }
+}
+
+// src/runner/trigger.ts
+init_config();
+function phaseCommand(config2, phase) {
+  if (config2.flow.mode === "single") return phase === config2.intake ? config2.flow.command : void 0;
+  return config2.columns.find((column) => column.name === phase)?.skill;
+}
+function enteredSinceLastRun({ meta: meta3, job: { events } }) {
+  const lastRun = events.findLastIndex((event) => event.type === "run_started");
+  const lastMove = events.findLastIndex((event) => event.type === "moved");
+  const move = events[lastMove];
+  if (move === void 0) return lastRun === -1;
+  return move.type === "moved" && move.to === meta3.phase && lastMove > lastRun;
+}
+function wantsDelivery(config2, { meta: meta3, job }) {
+  return meta3.mode === "agent" && job.status === "success" && meta3.phase === lastAgentColumn(config2);
+}
+function wantsRun(config2, ticket) {
+  const { meta: meta3, job, blockedBy } = ticket;
+  if (meta3.mode !== "agent") return void 0;
+  if (job.status === "working") return job.session === void 0 ? void 0 : { kind: "resume", session: job.session };
+  if (job.status === "waiting" || blockedBy.length > 0) return void 0;
+  const command = phaseCommand(config2, meta3.phase);
+  if (command === void 0 || !enteredSinceLastRun(ticket)) return void 0;
+  return { kind: "start", phase: meta3.phase, command };
+}
 
 // src/runner/runner.ts
 var LOG_LINES = 200;
 var KILL_GRACE_MS = 5e3;
 var NESTED_SESSION_GUARD = "CLAUDECODE";
-function message(error62) {
+function message2(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
 }
 function report(error62) {
-  process.stderr.write(`mdticket runner: ${message(error62)}
+  process.stderr.write(`mdticket runner: ${message2(error62)}
 `);
 }
 function quote(text2) {
   return `'${text2.replaceAll("'", `'\\''`)}'`;
 }
 async function writeShim(root2) {
-  const dir = join8(root2, ".jobs", "bin");
-  const path = join8(dir, "mdticket");
+  const dir = join9(root2, ".jobs", "bin");
+  const path = join9(dir, "mdticket");
   const temp = `${path}.${randomUUID2()}.tmp`;
-  await mkdir4(dir, { recursive: true });
+  await mkdir5(dir, { recursive: true });
   await writeFile3(temp, `#!/bin/sh
 exec ${quote(process.execPath)} ${quote(CLI_ENTRY)} "$@"
 `, { mode: 493 });
@@ -46829,12 +47154,17 @@ function terminate(child, exited) {
   const timer = setTimeout(() => signalGroup(child, "SIGKILL"), KILL_GRACE_MS);
   void exited.finally(() => clearTimeout(timer));
 }
-function startRunner({ root: root2, env = process.env }) {
+function startRunner({ root: root2, env = process.env, onQueue }) {
   const claudeBin = env["MDTICKET_CLAUDE_BIN"] || "claude";
+  const ghBin = env["MDTICKET_GH_BIN"] || "gh";
   const childEnv = Object.fromEntries(Object.entries(env).filter(([key]) => key !== NESTED_SESSION_GUARD));
   const slots = /* @__PURE__ */ new Map();
   const launches = /* @__PURE__ */ new Set();
+  const chores = /* @__PURE__ */ new Set();
+  const delivered = /* @__PURE__ */ new Set();
+  const swept = /* @__PURE__ */ new Set();
   let closing = false;
+  let queued = "";
   let pendingRefresh;
   let git2 = Promise.resolve();
   const serializeGit = (task) => {
@@ -46848,22 +47178,57 @@ function startRunner({ root: root2, env = process.env }) {
       reconcile(await loadBoard(root2));
     }).catch(report);
   };
+  function queue() {
+    return [...slots].flatMap(([id2, slot]) => slot.state === "queued" ? [id2] : []);
+  }
+  function announceQueue() {
+    const line = queue().join(",");
+    if (line === queued) return;
+    queued = line;
+    onQueue?.();
+  }
   function reconcile(board) {
     if (closing) return;
     const wanted = new Set(board.tickets.flatMap((t) => wantsRun(board.config, t) === void 0 ? [] : [t.meta.id]));
     for (const [id2, slot] of slots) if (slot.state === "queued" && !wanted.has(id2)) slots.delete(id2);
     for (const id2 of wanted) if (!slots.has(id2)) slots.set(id2, { state: "queued" });
     pump(board.config.max_parallel);
+    for (const ticket of board.tickets) {
+      const { id: id2, phase } = ticket.meta;
+      if (wantsDelivery(board.config, ticket) && !delivered.has(id2) && !slots.has(id2)) {
+        delivered.add(id2);
+        chore(id2, () => deliverRun(id2));
+      } else if (phase === DONE && !swept.has(id2)) {
+        swept.add(id2);
+        chore(id2, () => removeCleanWorktree(root2, id2));
+      }
+    }
   }
   function pump(maxParallel) {
     let active = [...slots.values()].filter((slot) => slot.state === "spawning" || slot.state === "running").length;
     for (const [id2, slot] of slots) {
-      if (active >= maxParallel) return;
+      if (active >= maxParallel) break;
       if (slot.state !== "queued") continue;
       active += 1;
       const launch = launchRun(id2).finally(() => launches.delete(launch));
       launches.add(launch);
     }
+    announceQueue();
+  }
+  async function deliverRun(id2) {
+    const board = await loadBoard(root2);
+    const ticket = board.tickets.find((t) => t.meta.id === id2);
+    if (ticket === void 0 || closing || !wantsDelivery(board.config, ticket)) return;
+    await deliver({ root: root2, ghBin, env }, ticket);
+  }
+  function chore(id2, work) {
+    if (chores.has(id2)) return;
+    chores.add(id2);
+    const task = serializeGit(work).catch(report).finally(() => {
+      chores.delete(id2);
+      launches.delete(task);
+    });
+    launches.add(task);
   }
   async function launchRun(id2) {
     const spawned = Promise.withResolvers();
@@ -46887,7 +47252,16 @@ function startRunner({ root: root2, env = process.env }) {
     const cwd = worktreePath(root2, id2);
     const session = want.kind === "start" ? randomUUID2() : want.session;
     const context = config2.columns.find((column) => column.name === phase)?.context;
-    const prompt = want.kind === "start" ? startPrompt({ command: want.command, id: id2, ticketFile: ticketPath(root2, id2), ...context === void 0 ? {} : { context } }) : resumePrompt(id2, ticket.job.events);
+    const prompt = want.kind === "start" ? startPrompt({
+      command: want.command,
+      id: id2,
+      ticketFile: ticketPath(root2, id2),
+      rate: ticket.job.risk === void 0 && phase === config2.intake,
+      reviews: config2.reviews,
+      maxRounds: config2.max_rounds,
+      delivers: phase === lastAgentColumn(config2),
+      ...context === void 0 ? {} : { context }
+    }) : resumePrompt(id2, ticket.job.events);
     const args = claudeArgs({
       prompt,
       session: { kind: want.kind, id: session },
@@ -46922,11 +47296,11 @@ function startRunner({ root: root2, env = process.env }) {
       spawned.resolve();
       exit = await exited;
     } catch (error62) {
-      exit = { facts: {}, reason: message(error62), stderr: "", log: [] };
+      exit = { facts: {}, reason: message2(error62), stderr: "", log: [] };
     }
     slots.set(id2, { state: "settling" });
     const header = [`# ${(/* @__PURE__ */ new Date()).toISOString()} ${want.kind} session ${session} in ${cwd}`, `# ${claudeBin} ${args.slice(2).join(" ")}`, `# ${exit.reason}`];
-    await writeFile3(join8(root2, ".jobs", `${id2}.log`), `${[...header, ...exit.log].join("\n")}
+    await writeFile3(join9(root2, ".jobs", `${id2}.log`), `${[...header, ...exit.log].join("\n")}
 `).catch(report);
     if (closing) return;
     const outcome = {
@@ -46940,6 +47314,7 @@ function startRunner({ root: root2, env = process.env }) {
   return {
     reconcile,
     refresh,
+    queue,
     async stop(id2) {
       const slot = slots.get(id2);
       if (slot?.state === "spawning") await slot.spawned;
@@ -46970,7 +47345,7 @@ init_dto();
 var HOST = "127.0.0.1";
 var CHANGE_DELAY_MS = 100;
 var BODY_LIMIT = 1e6;
-var NOT_BOARD_STATE = /^(?:\.worktrees(?:\/|$)|\.jobs\/(?:bin(?:\/|$)|[^/]+\.log$))/;
+var NOT_BOARD_STATE = /^(?:\.worktrees(?:\/|$)|\.jobs\/(?:bin(?:\/|$)|board\.json$|[^/]+\.log$))/;
 var HTTP_STATUS = {
   invalid_argument: 400,
   invalid_event: 400,
@@ -47014,8 +47389,8 @@ var PATCHABLE = {
 };
 var HttpError = class extends Error {
   code;
-  constructor(code, message2) {
-    super(message2);
+  constructor(code, message3) {
+    super(message3);
     this.code = code;
   }
 };
@@ -47086,16 +47461,16 @@ function parseMove(input2) {
   if (phase === void 0) throw invalid(problems);
   return phase;
 }
-function createHub(root2, onBoard) {
+function createHub(root2, { onBoard, queue } = {}) {
   const clients = /* @__PURE__ */ new Set();
-  let queue = Promise.resolve();
+  let work = Promise.resolve();
   let lastBroadcast = "";
   let timer;
   const frame = async () => {
     try {
       const board = await loadBoard(root2);
       onBoard?.(board);
-      return `data: ${JSON.stringify(toDto(board))}
+      return `data: ${JSON.stringify(toDto(board, queue?.() ?? []))}
 
 `;
     } catch (error62) {
@@ -47106,7 +47481,7 @@ data: ${JSON.stringify(errorBody(error62))}
     }
   };
   const enqueue = (task) => {
-    queue = queue.then(task).catch((error62) => void errorBody(error62));
+    work = work.then(task).catch((error62) => void errorBody(error62));
   };
   const broadcast = () => {
     timer = void 0;
@@ -47135,6 +47510,9 @@ data: ${JSON.stringify(errorBody(error62))}
         if (clients.has(res)) res.write(first);
       });
     },
+    poke() {
+      timer ??= setTimeout(broadcast, CHANGE_DELAY_MS);
+    },
     close() {
       watcher.close();
       clearTimeout(timer);
@@ -47150,7 +47528,7 @@ function idParam(params) {
   return parseTicketId(params["id"] ?? "");
 }
 var ROUTES = [
-  route("GET", "/api/board", async ({ root: root2, res }) => sendJson(res, 200, toDto(await loadBoard(root2)))),
+  route("GET", "/api/board", async ({ root: root2, queue, res }) => sendJson(res, 200, toDto(await loadBoard(root2), queue()))),
   route("GET", "/api/stream", ({ hub, res }) => hub.subscribe(res)),
   route("POST", "/api/tickets", async ({ root: root2, req, res }) => {
     const ticket = await createTicket(root2, parseCreate(await readJson(req)));
@@ -47197,11 +47575,11 @@ async function isFile(path) {
 async function serveStatic(res, dir, pathname) {
   const requested = resolve3(dir, `.${pathname}`);
   const inside = requested.startsWith(dir.endsWith(sep) ? dir : `${dir}${sep}`);
-  const file2 = inside && await isFile(requested) ? requested : extname(pathname) === "" ? join9(dir, "index.html") : void 0;
+  const file2 = inside && await isFile(requested) ? requested : extname(pathname) === "" ? join10(dir, "index.html") : void 0;
   if (file2 === void 0) throw new HttpError("not_found", `${pathname} does not exist`);
   let body;
   try {
-    body = await readFile4(file2);
+    body = await readFile5(file2);
   } catch (error62) {
     if (!isErrnoCode(error62, "ENOENT")) throw error62;
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
@@ -47219,7 +47597,11 @@ async function startServer(options) {
   const { root: root2 } = options;
   const staticDir = resolve3(options.staticDir ?? WEB_DIR);
   let runner;
-  const hub = createHub(root2, options.runner === true ? (board) => runner?.reconcile(board) : void 0);
+  const queue = options.runner === true ? () => runner?.queue() ?? [] : options.queue ?? (() => []);
+  const hub = createHub(root2, {
+    queue,
+    ...options.runner === true ? { onBoard: (board) => runner?.reconcile(board) } : {}
+  });
   const allowedHosts = /* @__PURE__ */ new Set();
   const handle = async (req, res) => {
     try {
@@ -47237,7 +47619,7 @@ async function startServer(options) {
       if (method !== "GET" && !isJsonRequest(req)) {
         throw new HttpError("unsupported_media_type", "send the request with Content-Type: application/json");
       }
-      await found.route.handle({ root: root2, hub, runner, req, res, params: found.params });
+      await found.route.handle({ root: root2, hub, runner, queue, req, res, params: found.params });
       if (method !== "GET") runner?.refresh();
     } catch (error62) {
       if (res.headersSent) {
@@ -47264,7 +47646,7 @@ async function startServer(options) {
   const address = server.address();
   const port = typeof address === "object" && address !== null ? address.port : options.port;
   allowedHosts.add(`${HOST}:${port}`).add(`localhost:${port}`);
-  if (options.runner === true) runner = startRunner({ root: root2 });
+  if (options.runner === true) runner = startRunner({ root: root2, onQueue: () => hub.poke() });
   return {
     url: `http://${HOST}:${port}`,
     close: async () => {
@@ -47314,6 +47696,8 @@ function describe3(ticket) {
     ...meta3.labels.length > 0 ? [`labels   ${meta3.labels.join(", ")}`] : [],
     ...ticket.blockedBy.length > 0 ? [`blocked  by ${ticket.blockedBy.join(", ")}`] : [],
     ...flag?.type === "flagged" ? [`flagged  ${flag.note}`] : [],
+    ...job.risk === void 0 ? [] : [`risk     ${job.risk.level}${job.risk.note === void 0 ? "" : ` (${job.risk.note})`}`],
+    ...job.pr === void 0 ? [] : [`pr       ${job.pr.url}${job.pr.merged ? " (merged)" : ""}`],
     ...job.cost.total > 0 ? [`cost     $${job.cost.total.toFixed(2)}${job.model === void 0 ? "" : ` (${job.model})`}`] : [],
     `file     ${ticket.path}`
   ];
@@ -47342,7 +47726,7 @@ var commands = {
         flow: values.flow === void 0 ? { mode: "per_phase" } : { mode: "single", command: values.flow }
       });
       const { root: issues, created } = await initProject(process.cwd(), config2);
-      const configFile = join10(issues, "config.yaml");
+      const configFile = join11(issues, "config.yaml");
       if (created.includes(configFile)) return out(`initialized ${issues}`);
       if (Object.keys(values).length > 0) {
         process.stderr.write(`mdticket: kept the existing ${configFile}; init flags only apply when creating it
@@ -47465,6 +47849,15 @@ var commands = {
       await record3(id2, { type: "note", text: text2.join(" ") });
     }
   },
+  rate: {
+    usage: `rate <id> ${RISK_LEVELS.join("|")} [--note why]`,
+    async run(args) {
+      const { values, positionals } = parse3(args, { note: { type: "string" } });
+      const [id2, level] = positionals;
+      if (id2 === void 0 || !isRiskLevel(level) || positionals.length > 2) throw usageError(this.usage);
+      await record3(id2, { type: "rated", risk: level, ...values.note === void 0 ? {} : { note: values.note } });
+    }
+  },
   finish: {
     usage: "finish <id> success|failed [--note text]",
     async run(args) {
@@ -47496,8 +47889,13 @@ var commands = {
       if (!Number.isInteger(port) || port < 0 || port > 65535) {
         throw new MdtError("invalid_argument", "--port must be a whole number from 0 to 65535");
       }
-      const server = await startServer({ root: await root(), port, runner: true });
+      const issues = await root();
+      const running2 = await liveBoardUrl(issues);
+      if (running2 !== void 0) return out(running2);
+      const server = await startServer({ root: issues, port, runner: true });
+      await claimBoard(issues, server.url);
       out(server.url);
+      process.once("exit", () => releaseBoard(issues));
       const shutdown = () => void server.close().finally(() => process.exit(0));
       process.once("SIGINT", shutdown).once("SIGTERM", shutdown);
     }
@@ -47522,8 +47920,8 @@ async function main(argv) {
     await command.run(args);
     return 0;
   } catch (error62) {
-    const message2 = error62 instanceof Error ? error62.message : String(error62);
-    process.stderr.write(`mdticket: ${message2.replace(/\s*\n\s*/g, " ")}
+    const message3 = error62 instanceof Error ? error62.message : String(error62);
+    process.stderr.write(`mdticket: ${message3.replace(/\s*\n\s*/g, " ")}
 `);
     return 1;
   }
