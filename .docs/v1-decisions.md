@@ -1,0 +1,74 @@
+# V1 decisions
+
+Scope source: [initial-idea.md](initial-idea.md). This file records what was settled before development.
+
+## Release plan
+
+- **V1**: Claude Code only. Local board per project. Both trigger modes (single flow, skill per phase). Manual tickets. Parallel runs in git worktrees.
+- **V2**: review badges per round (the data model ships in V1, only UI and flow work remain).
+- **V3**: other harnesses (Cursor, Codex).
+
+## Layout in the host project
+
+```
+.issues/
+  config.yaml        prefix, columns (name, description, skill, context), intake column, flow mode
+  TEMPLATE.md        used for new tickets only; editing it never touches existing tickets
+  tickets/
+    MDT-11.md        human-owned content and phase
+  .jobs/             gitignored
+    MDT-11.jsonl     agent-owned run state, append-only event log
+```
+
+## Ownership split
+
+One writer per field removes the board/agent write conflict.
+
+| Data | Lives in | Written by |
+| --- | --- | --- |
+| title, kind, priority, labels, depends_on, rank, mode, phase, body | `tickets/<id>.md` frontmatter and body | Human via board; agents only change `phase`, through the CLI/MCP |
+| status, round, session id, worktree, reviews, agent notes, activity | `.jobs/<id>.jsonl` | Agents and runner, only through the CLI/MCP |
+
+## Job file format
+
+JSON Lines, one event per line, appended with `O_APPEND`. Current state is a fold over the events.
+
+Why this format:
+- Agents write one small JSON object per call. No read-modify-write, so parallel agents and the runner never clobber each other.
+- History comes free: rounds, review badges per round, and the activity feed are all replays of the log.
+- Every line parses on its own, so a crash mid-write loses at most one line.
+
+```jsonl
+{"t":"2026-12-01T10:02:11Z","type":"run_started","round":1,"session":"a1b2…","worktree":"../wt/MDT-11","flow":"/poteto-mode"}
+{"t":"2026-12-01T10:09:40Z","type":"review_set","round":1,"reviews":["security","api","quality"]}
+{"t":"2026-12-01T10:15:02Z","type":"review_result","round":1,"review":"api","status":"failed","note":"missing 401 test"}
+{"t":"2026-12-01T10:15:30Z","type":"round_started","round":2}
+{"t":"2026-12-01T10:20:00Z","type":"flagged","note":"Two queue libs fit; see options"}
+{"t":"2026-12-01T10:41:00Z","type":"unflagged","by":"human"}
+{"t":"2026-12-01T10:55:00Z","type":"run_finished","status":"success"}
+```
+
+## Status dot
+
+| State | Color |
+| --- | --- |
+| idle | static gray |
+| working | blinking blue |
+| failed | static red |
+| success | static green, then the ticket auto-advances to the next column |
+| waiting on human (flagged) | static purple |
+
+Blocked by `depends_on` is not a dot color. The card renders dashed with a lock and the blocking ids.
+
+## Behavior
+
+- **Trigger**: the board server spawns `claude -p` headless when a ticket enters the intake column (single flow) or any column with a skill (per-phase mode). It records the session id in the job log.
+- **Unflag**: resumes with `claude --resume <session>` if the run had not finished.
+- **Manual tickets**: `mode: manual` in frontmatter. The runner never starts an agent for them.
+- **Parallelism**: each run gets its own git worktree. Unblocked tickets may run concurrently.
+- **Drag and drop**: allowed only while the ticket is not `working`.
+- **Agents in worktrees** write state to the main checkout's `.issues/` by absolute path, through the CLI/MCP, never to their worktree's copy.
+
+## Stack
+
+TypeScript end to end. Node server with a file watcher, React board, MCP via the official TS SDK. One package ships the CLI, MCP server and board server. A Claude Code plugin ships the setup skill and registers the MCP server.

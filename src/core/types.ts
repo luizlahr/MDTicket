@@ -1,0 +1,81 @@
+declare const brand: unique symbol;
+type Brand<T, B extends string> = T & { readonly [brand]: B };
+
+export type TicketId = Brand<string, "TicketId">;
+export type PhaseName = Brand<string, "PhaseName">;
+export type IssuesRoot = Brand<string, "IssuesRoot">;
+
+export type Flow =
+  | { readonly mode: "single"; readonly command: string }
+  | { readonly mode: "per_phase" };
+
+export interface Column {
+  readonly name: PhaseName;
+  readonly description: string;
+  readonly skill?: string;
+  readonly context?: string;
+}
+
+export interface Config {
+  readonly prefix: string;
+  readonly intake: PhaseName;
+  readonly flow: Flow;
+  readonly columns: readonly Column[];
+}
+
+export type TicketKind = "task" | "bug" | "spike" | "sprint";
+export type TicketMode = "agent" | "manual";
+
+export interface TicketMeta {
+  readonly id: TicketId;
+  readonly title: string;
+  readonly kind: TicketKind;
+  readonly phase: PhaseName;
+  readonly mode: TicketMode;
+  readonly priority?: string;
+  readonly assignee?: string;
+  readonly reporter?: string;
+  readonly labels: readonly string[];
+  readonly parent?: TicketId;
+  readonly depends_on: readonly TicketId[];
+  readonly rank?: number;
+  readonly created: string;
+  readonly updated: string;
+  readonly closed?: string;
+}
+
+export interface Ticket {
+  readonly meta: TicketMeta;
+  readonly body: string;
+}
+
+export type RunStatus = "idle" | "working" | "waiting" | "failed" | "success";
+export type ReviewStatus = "pending" | "running" | "failed" | "success";
+
+export type JobEvent =
+  | { readonly type: "run_started"; readonly t: string; readonly session?: string; readonly worktree?: string; readonly flow: string }
+  | { readonly type: "round_started"; readonly t: string }
+  | { readonly type: "review_set"; readonly t: string; readonly reviews: readonly string[] }
+  | { readonly type: "review_result"; readonly t: string; readonly review: string; readonly status: ReviewStatus; readonly note?: string }
+  | { readonly type: "flagged"; readonly t: string; readonly note: string }
+  | { readonly type: "unflagged"; readonly t: string; readonly by: string }
+  | { readonly type: "note"; readonly t: string; readonly text: string }
+  | { readonly type: "run_finished"; readonly t: string; readonly status: "success" | "failed"; readonly note?: string };
+
+export type JobEventType = JobEvent["type"];
+
+export interface Review {
+  readonly name: string;
+  readonly status: ReviewStatus;
+  readonly note?: string;
+}
+
+export interface JobState {
+  readonly status: RunStatus;
+  readonly round: number;
+  readonly session?: string;
+  readonly worktree?: string;
+  readonly flow?: string;
+  readonly reviewsByRound: ReadonlyMap<number, readonly Review[]>;
+  readonly events: readonly JobEvent[];
+}
