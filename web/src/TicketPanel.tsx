@@ -2,11 +2,11 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { ApiError, api, messageOf } from "./api.ts";
 import { joinSections, splitSections, withTexts, type SplitBody } from "../../src/core/sections.ts";
 import { StatusMark } from "./Card.tsx";
-import { ago, describeEvent, usd } from "./format.ts";
+import { ago, describeEvent, ordinal, usd } from "./format.ts";
 import { CloseIcon, RefreshIcon } from "./icons.tsx";
 import { renderMarkdown } from "./markdown.ts";
 import type { JobDto, TicketContentDto, TicketDto, TicketId, TicketKind, TicketMode, TicketPatch } from "./model.ts";
-import { KINDS, KIND_LABEL, MODES, MODE_LABEL, RUN_STATUS } from "./status.ts";
+import { cardStatus, columnLabel, KINDS, KIND_LABEL, MODES, MODE_LABEL, RUN_STATUS } from "./status.ts";
 
 interface Draft {
   readonly title: string;
@@ -239,11 +239,12 @@ interface PanelProps {
   readonly ticket: TicketDto | undefined;
   readonly ticketIds: readonly TicketId[];
   readonly now: number;
+  readonly queued: number | undefined;
   readonly onClose: () => void;
   readonly onStop: (id: TicketId) => void;
 }
 
-export function TicketPanel({ id, ticket, ticketIds, now, onClose, onStop }: PanelProps) {
+export function TicketPanel({ id, ticket, ticketIds, now, queued, onClose, onStop }: PanelProps) {
   if (ticket === undefined) {
     return (
       <aside className="panel" aria-label={`Ticket ${id}`}>
@@ -258,10 +259,12 @@ export function TicketPanel({ id, ticket, ticketIds, now, onClose, onStop }: Pan
       </aside>
     );
   }
-  return <Editor key={ticket.meta.id} ticket={ticket} ticketIds={ticketIds} now={now} onClose={onClose} onStop={onStop} />;
+  return (
+    <Editor key={ticket.meta.id} ticket={ticket} ticketIds={ticketIds} now={now} queued={queued} onClose={onClose} onStop={onStop} />
+  );
 }
 
-function Editor({ ticket, ticketIds, now, onClose, onStop }: Omit<PanelProps, "id" | "ticket"> & { readonly ticket: TicketDto }) {
+function Editor({ ticket, ticketIds, now, queued, onClose, onStop }: Omit<PanelProps, "id" | "ticket"> & { readonly ticket: TicketDto }) {
   const [base, setBase] = useState<TicketContentDto>(ticket);
   const [draft, setDraft] = useState(() => toDraft(ticket));
   const [saving, setSaving] = useState(false);
@@ -317,17 +320,19 @@ function Editor({ ticket, ticketIds, now, onClose, onStop }: Omit<PanelProps, "i
   };
 
   const { meta, job, blockedBy } = ticket;
-  const look = RUN_STATUS[job.status];
+  const card = cardStatus(job.status, queued);
+  const look = RUN_STATUS[card.state];
   const dependable = ticketIds.filter((id) => id !== meta.id);
   return (
     <aside className="panel" aria-label={`Ticket ${meta.id}`} onKeyDown={onKeyDown}>
       <div className="panel-head">
-        <StatusMark status={job.status} mode={meta.mode} />
+        <StatusMark state={card.state} mode={meta.mode} />
         <span className="panel-id">{meta.id}</span>
         <span className="panel-meta" data-tone={look.tone}>
           {look.label}
         </span>
-        <span className="panel-meta">in {meta.phase}</span>
+        {card.state === "queued" ? <span className="panel-meta">{ordinal(card.place)} in line</span> : null}
+        <span className="panel-meta">in {columnLabel(meta.phase)}</span>
         {job.round > 0 ? <span className="panel-meta">round {job.round}</span> : null}
         <span className="spacer" />
         {job.status === "working" ? (

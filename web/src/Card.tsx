@@ -2,8 +2,8 @@ import { useDraggable } from "@dnd-kit/core";
 import type { KeyboardEvent } from "react";
 import { footerStatus, spend } from "./format.ts";
 import { FlagIcon, LockIcon, PersonIcon } from "./icons.tsx";
-import type { ReviewRoundDto, RunStatus, TicketDto, TicketId, TicketMode } from "./model.ts";
-import { KIND_LABEL, REVIEW_STATUS, RUN_STATUS } from "./status.ts";
+import type { ReviewRoundDto, TicketDto, TicketId, TicketMode } from "./model.ts";
+import { cardStatus, KIND_LABEL, REVIEW_STATUS, RUN_STATUS, type DisplayState } from "./status.ts";
 
 const LOCKED_REASON = "An agent is working this ticket. It can move once the run finishes.";
 
@@ -16,10 +16,11 @@ export interface CardActions {
 interface CardProps extends CardActions {
   readonly ticket: TicketDto;
   readonly now: number;
+  readonly queued: number | undefined;
 }
 
-export function StatusMark({ status, mode }: { readonly status: RunStatus; readonly mode: TicketMode }) {
-  const look = RUN_STATUS[status];
+export function StatusMark({ state, mode }: { readonly state: DisplayState; readonly mode: TicketMode }) {
+  const look = RUN_STATUS[state];
   if (mode === "manual") {
     return (
       <span className="person" data-tone={look.tone} role="img" aria-label={`Manual ticket, ${look.label.toLowerCase()}`} title={`Manual ticket · ${look.label}`}>
@@ -27,7 +28,17 @@ export function StatusMark({ status, mode }: { readonly status: RunStatus; reado
       </span>
     );
   }
-  return <span className="dot" data-tone={look.tone} data-blink={look.blink} role="img" aria-label={look.label} title={look.label} />;
+  return (
+    <span
+      className="dot"
+      data-tone={look.tone}
+      data-blink={look.blink}
+      data-ring={look.ring}
+      role="img"
+      aria-label={look.label}
+      title={look.label}
+    />
+  );
 }
 
 function ReviewRows({ rounds, current }: { readonly rounds: readonly ReviewRoundDto[]; readonly current: number }) {
@@ -68,14 +79,15 @@ function CardButton({ label, onPress }: { readonly label: string; readonly onPre
   );
 }
 
-function CardBody({ ticket, now, onUnflag, onStop }: CardProps) {
+function CardBody({ ticket, now, queued, onUnflag, onStop }: CardProps) {
   const { meta, job, blockedBy } = ticket;
-  const footer = footerStatus(ticket, now);
+  const card = cardStatus(job.status, queued);
+  const footer = footerStatus(ticket, now, card);
   const facts = [job.round > 0 ? `round ${job.round}` : undefined, spend(job)].filter((fact) => fact !== undefined);
   return (
     <>
       <div className="card-top">
-        <StatusMark status={job.status} mode={meta.mode} />
+        <StatusMark state={card.state} mode={meta.mode} />
         <span className="card-id">{meta.id}</span>
         <span className="card-kind">{KIND_LABEL[meta.kind].toLowerCase()}</span>
         {meta.priority === undefined ? null : <span className="card-priority">{meta.priority}</span>}
@@ -113,8 +125,8 @@ function CardBody({ ticket, now, onUnflag, onStop }: CardProps) {
   );
 }
 
-function cardAttributes(ticket: TicketDto) {
-  const look = RUN_STATUS[ticket.job.status];
+function cardAttributes(ticket: TicketDto, queued: number | undefined) {
+  const look = RUN_STATUS[cardStatus(ticket.job.status, queued).state];
   return {
     "data-tone": look.tone,
     "data-outline": look.outline,
@@ -134,7 +146,7 @@ export function DraggableCard(props: CardProps) {
     <article
       ref={setNodeRef}
       className="card"
-      {...cardAttributes(ticket)}
+      {...cardAttributes(ticket, props.queued)}
       data-locked={locked}
       data-dragging={isDragging}
       title={locked ? LOCKED_REASON : undefined}
@@ -150,7 +162,7 @@ export function DraggableCard(props: CardProps) {
 
 export function CardOverlay(props: CardProps) {
   return (
-    <article className="card overlay" {...cardAttributes(props.ticket)}>
+    <article className="card overlay" {...cardAttributes(props.ticket, props.queued)}>
       <CardBody {...props} />
     </article>
   );

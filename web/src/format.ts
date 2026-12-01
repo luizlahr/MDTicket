@@ -1,5 +1,5 @@
-import type { JobDto, JobEvent, TicketDto } from "./model.ts";
-import { REVIEW_STATUS, type Tone } from "./status.ts";
+import type { JobDto, JobEvent, PrDto, TicketDto } from "./model.ts";
+import { REVIEW_STATUS, type CardStatus, type Tone } from "./status.ts";
 
 export function ago(iso: string, now: number): string {
   const minutes = Math.floor((now - Date.parse(iso)) / 60_000);
@@ -18,6 +18,18 @@ function withNote(text: string, note: string | undefined): string {
 
 export function usd(amount: number): string {
   return amount > 0 && amount < 0.01 ? "<$0.01" : `$${amount.toFixed(2)}`;
+}
+
+const SUFFIXES = ["th", "st", "nd", "rd"] as const;
+
+export function ordinal(place: number): string {
+  const teen = place % 100;
+  const suffix = teen >= 11 && teen <= 13 ? "th" : SUFFIXES[place % 10] ?? "th";
+  return `${place}${suffix}`;
+}
+
+export function prLabel({ number, merged }: PrDto): string {
+  return `#${number} ${merged ? "merged" : "open"}`;
 }
 
 const MODEL_FAMILIES = ["opus", "sonnet", "haiku", "fable"] as const;
@@ -68,6 +80,12 @@ export function describeEvent(event: JobEvent): string {
       return `Moved from ${event.from} to ${event.to}${event.by === undefined ? "" : ` (${event.by})`}`;
     case "usage":
       return describeUsage(event);
+    case "rated":
+      return withNote(`Rated ${event.risk} risk`, event.note);
+    case "pr_opened":
+      return `Opened pull request #${event.number}`;
+    case "merged":
+      return "Pull request merged";
     case "round_started":
       return "New round started";
     case "review_set":
@@ -89,10 +107,12 @@ function lastActivity(ticket: TicketDto): string {
   return ticket.job.activity[0]?.t ?? ticket.meta.updated;
 }
 
-export function footerStatus(ticket: TicketDto, now: number): { readonly text: string; readonly tone?: Tone } {
+export function footerStatus(ticket: TicketDto, now: number, card: CardStatus): { readonly text: string; readonly tone?: Tone } {
   const { job } = ticket;
   const when = ago(lastActivity(ticket), now);
-  switch (job.status) {
+  switch (card.state) {
+    case "queued":
+      return { text: `queued · ${ordinal(card.place)} in line`, tone: "blue" };
     case "idle":
       return { text: `updated ${when}` };
     case "working":

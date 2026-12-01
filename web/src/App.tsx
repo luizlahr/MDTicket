@@ -5,6 +5,7 @@ import { usd } from "./format.ts";
 import { useNow, useSelectedTicket, useToasts, type Toast } from "./hooks.ts";
 import { CloseIcon } from "./icons.tsx";
 import type { BoardDto, InvalidTicket, PhaseName, TicketId } from "./model.ts";
+import { queuePositions } from "./status.ts";
 import { TicketPanel } from "./TicketPanel.tsx";
 import { useBoard, type Connection } from "./useBoard.ts";
 
@@ -102,6 +103,7 @@ export function App() {
     return <main className="loading">{message}</main>;
   }
 
+  const queue = queuePositions(board.queue);
   return (
     <div className="app">
       <TopBar board={board} connection={connection} />
@@ -111,6 +113,7 @@ export function App() {
         <Board
           board={board}
           now={now}
+          queue={queue}
           onOpen={select}
           onUnflag={onUnflag}
           onStop={onStop}
@@ -124,6 +127,7 @@ export function App() {
             ticket={board.tickets.find((t) => t.meta.id === selected)}
             ticketIds={board.tickets.map((t) => t.meta.id)}
             now={now}
+            queued={queue.get(selected)}
             onClose={() => select(undefined)}
             onStop={onStop}
           />

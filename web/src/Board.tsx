@@ -19,6 +19,7 @@ import type { BoardDto, PhaseName, TicketDto, TicketId } from "./model.ts";
 interface BoardProps extends CardActions {
   readonly board: BoardDto;
   readonly now: number;
+  readonly queue: ReadonlyMap<TicketId, number>;
   readonly onMove: (id: TicketId, phase: PhaseName) => void;
   readonly onCreated: (id: TicketId) => void;
   readonly onError: (message: string) => void;
@@ -51,7 +52,7 @@ function layout(board: BoardDto): { columns: ColumnModel[]; byPhase: Map<PhaseNa
   return { columns, byPhase };
 }
 
-export function Board({ board, now, onMove, onCreated, onError, ...actions }: BoardProps) {
+export function Board({ board, now, queue, onMove, onCreated, onError, ...actions }: BoardProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] } }),
@@ -85,6 +86,7 @@ export function Board({ board, now, onMove, onCreated, onError, ...actions }: Bo
             column={column}
             tickets={byPhase.get(column.name) ?? []}
             now={now}
+            queue={queue}
             onError={onError}
             {...(index === 0 ? { onCreated } : {})}
             {...actions}
@@ -92,7 +94,9 @@ export function Board({ board, now, onMove, onCreated, onError, ...actions }: Bo
         ))}
       </div>
       <DragOverlay dropAnimation={null}>
-        {active === undefined ? null : <CardOverlay ticket={active} now={now} {...actions} />}
+        {active === undefined ? null : (
+          <CardOverlay ticket={active} now={now} queued={queue.get(active.meta.id)} {...actions} />
+        )}
       </DragOverlay>
     </DndContext>
   );
