@@ -31,7 +31,7 @@ One writer per field removes the board/agent write conflict.
 
 ## Job file format
 
-JSON Lines, one event per line, appended with `O_APPEND`. Current state is a fold over the events.
+JSON Lines, one event per line, appended with `O_APPEND`. Current state is a fold over the events. The fold counts rounds itself (`run_started` opens round 1, each `round_started` adds one), so events never carry a round number.
 
 Why this format:
 - Agents write one small JSON object per call. No read-modify-write, so parallel agents and the runner never clobber each other.
@@ -39,10 +39,10 @@ Why this format:
 - Every line parses on its own, so a crash mid-write loses at most one line.
 
 ```jsonl
-{"t":"2026-12-01T10:02:11Z","type":"run_started","round":1,"session":"a1b2…","worktree":"../wt/MDT-11","flow":"/poteto-mode"}
-{"t":"2026-12-01T10:09:40Z","type":"review_set","round":1,"reviews":["security","api","quality"]}
-{"t":"2026-12-01T10:15:02Z","type":"review_result","round":1,"review":"api","status":"failed","note":"missing 401 test"}
-{"t":"2026-12-01T10:15:30Z","type":"round_started","round":2}
+{"t":"2026-12-01T10:02:11Z","type":"run_started","session":"a1b2…","worktree":"../wt/MDT-11","flow":"/poteto-mode"}
+{"t":"2026-12-01T10:09:40Z","type":"review_set","reviews":["security","api","quality"]}
+{"t":"2026-12-01T10:15:02Z","type":"review_result","review":"api","status":"failed","note":"missing 401 test"}
+{"t":"2026-12-01T10:15:30Z","type":"round_started"}
 {"t":"2026-12-01T10:20:00Z","type":"flagged","note":"Two queue libs fit; see options"}
 {"t":"2026-12-01T10:41:00Z","type":"unflagged","by":"human"}
 {"t":"2026-12-01T10:55:00Z","type":"run_finished","status":"success"}
