@@ -89,3 +89,48 @@ Built with the runner, after the board lands.
 ## Stack
 
 TypeScript end to end. Node server with a file watcher, React board, MCP via the official TS SDK. One package ships the CLI, MCP server and board server. A Claude Code plugin ships the setup skill and registers the MCP server.
+
+## Risk, reviews and delivery
+
+Settled on 2026-12-01, after the first live runs.
+
+### Fixed tail columns
+
+Every board ends with two columns the user cannot remove or reorder: `need-human` ("Waiting for a human decision; its pull request stays open") and `done`. `config.yaml` lists only the user's columns; the parser appends the two, and accepts them in the list only as the last two, to customize their descriptions. The setup skill shows them in the draft as locked.
+
+### Risk rating
+
+The first run of a ticket, in the intake column, rates the risk before it changes anything, with `mdticket rate <id> <level> --note "why"` or the `rate` MCP tool. The event is `{"type":"rated","risk":"high","note":"…"}`, and the fold keeps the latest one. Levels, adapted from the factory intake and approver agents:
+
+| Risk | Meaning |
+| --- | --- |
+| low | Contained change, easy to verify, nothing sensitive |
+| medium | Several files or behaviours, or shared code |
+| high | Data, money, auth, permissions, migrations, concurrency, CI/deploy config, new dependencies, on-disk formats, or anything hard to undo |
+| extreme | Production data or infrastructure, security boundaries, irreversible or bulk destructive changes |
+
+A ticket that finishes without a rating counts as `high`.
+
+### Reviews
+
+`config.yaml` gets `reviews` (default `[{name: code}]`, each with optional `instructions`) and `max_rounds` (default 3). After the work is committed, the agent runs every review as an independent subagent with fresh context and records `review_set` and one `review_result` per review. When any review fails, it records `round_started`, fixes the findings, commits, and reruns the reviews. A run that still fails after `max_rounds` finishes as `failed`. Cards show one badge row per round (R1, R2…); the side panel shows each round's results with notes.
+
+### Delivery
+
+When a run finishes with `success` in the last agent column (the intake column in single-flow mode, the last column with a skill in per-phase mode), the runner delivers the ticket instead of auto-advancing it:
+
+1. Push `mdticket/<ID>` and open a pull request (`gh pr create`, title `<ID>: <title>`, body with the risk, the rating note and the final round's reviews). Event `pr_opened {url, number}`.
+2. `low` or `medium`: remove the worktree, `gh pr merge --squash --delete-branch`, event `merged`, move the ticket to `done`.
+3. `high`, `extreme` or unrated: move to `need-human`, leaving the pull request open for a human to merge or close.
+
+Any delivery step that fails (no GitHub remote, `gh` missing or signed out, push rejected, merge conflict or required checks) moves the ticket to `need-human` with a note saying why. Delivery is idempotent: it skips steps whose events already exist, and the runner resumes unfinished deliveries on start. Entering `done` removes the ticket's worktree when it has no uncommitted changes.
+
+Agents may `git add` and `git commit` in their worktree (pre-approved); they never push. Pushing, opening and merging pull requests belong to the runner.
+
+### One board per project
+
+`mdticket serve` writes `.issues/.jobs/board.json` (`pid`, `url`). A second `serve` on the same project finds a live board there, prints its URL and exits 0. A stale file (dead pid or no answer) is replaced.
+
+### Queued status
+
+The runner's queue (triggered tickets waiting for a slot under `max_parallel`) is part of the board snapshot. A queued ticket shows a hollow blue ring and `queued · 2nd in line`.

@@ -144,6 +144,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
   display: flex;
   flex-direction: column;
   gap: 5px;
+  flex: none;
+  min-height: 123px;
   padding: 8px 10px;
   background: var(--surface);
   border: 1px solid var(--border);
@@ -214,7 +216,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 .card-foot { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--muted); }
 .card-foot > :first-child { flex: none; }
-.card-foot { align-items: center; }
+.card-foot { align-items: center; margin-top: auto; }
 .card-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-status[data-tone] { color: var(--tone); }
 .card-foot .button { flex: none; margin-left: auto; }
