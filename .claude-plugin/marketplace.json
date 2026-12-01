@@ -1,0 +1,14 @@
+{
+  "name": "mdticket-v2",
+  "description": "MDTicket: markdown tickets and a kanban board that runs Claude Code on them",
+  "owner": {
+    "name": "Luiz Lahr"
+  },
+  "plugins": [
+    {
+      "name": "mdticket",
+      "source": "./plugin",
+      "description": "Markdown tickets and a kanban board driven by coding agents"
+    }
+  ]
+}

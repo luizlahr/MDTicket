@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import { execFile, spawn } from "node:child_process";
+import { once } from "node:events";
+import { cp, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import type { BoardDto } from "./server/dto.ts";
+import type { FakeStep } from "./test/fake-claude.ts";
+
+const PLUGIN = fileURLToPath(new URL("../plugin/", import.meta.url));
+const FAKE = fileURLToPath(new URL("./test/fake-claude.ts", import.meta.url));
+const run = promisify(execFile);
+
+async function temp(prefix: string): Promise<string> {
+  return realpath(await mkdtemp(join(tmpdir(), prefix)));
+}
+
+test("a copy of the plugin outside the repo installs, serves the board, runs agents and answers MCP", async (t) => {
+  const plugin = join(await temp("mdt-plugin-"), "mdticket");
+  await cp(PLUGIN, plugin, { recursive: true });
+  const bin = join(plugin, "bin", "mdticket");
+  const fake = await temp("mdt-fake-");
+  const project = await temp("mdt-project-");
+  const env: NodeJS.ProcessEnv = {
+    ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== "MDTICKET_ROOT" && key !== "NODE_TEST_CONTEXT")),
+    MDTICKET_CLAUDE_BIN: join(fake, "claude"),
+    FAKE_CLAUDE_DIR: fake,
+  };
+  const mdticket = async (...args: string[]): Promise<string> => (await run(bin, args, { cwd: project, env })).stdout.trim();
+
+  await writeFile(join(fake, "claude"), `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' "$@"\n`, { mode: 0o755 });
+  await writeFile(join(fake, "MDT-1.json"), JSON.stringify([{ note: "ran through the bundle", finish: "success" }] satisfies FakeStep[]));
+  await writeFile(join(project, "README.md"), "# project\n");
+  await run("git", ["init", "-q", "-b", "main"], { cwd: project });
+  await run("git", ["add", "README.md"], { cwd: project });
+  await run("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "--no-verify", "-m", "init"], { cwd: project });
+
+  assert.match(await mdticket("init", "--prefix", "MDT", "--columns", "backlog,todo,review,done", "--intake", "todo", "--flow", "/poteto-mode"), /^initialized /);
+  assert.equal(await mdticket("new", "Ship the plugin"), "MDT-1");
+  assert.match(await mdticket("validate"), /is valid$/);
+
+  const server = spawn(bin, ["serve", "--port", "0"], { cwd: project, env });
+  t.after(() => server.kill());
+  const url = String((await once(server.stdout, "data"))[0]).trim();
+  const html = await (await fetch(url)).text();
+  const script = /src="(\/assets\/[^"]+\.js)"/.exec(html)?.[1];
+  assert.ok(script, "the board HTML links its script");
+  assert.equal((await fetch(`${url}${script}`)).status, 200);
+
+  await mdticket("move", "MDT-1", "todo");
+  let board: BoardDto | undefined;
+  for (let i = 0; i < 100 && board?.tickets[0]?.job.status !== "success"; i += 1) {
+    await sleep(100);
+    board = (await (await fetch(`${url}/api/board`)).json()) as BoardDto;
+  }
+  assert.equal(board?.tickets[0]?.job.status, "success");
+  assert.equal(board?.tickets[0]?.meta.phase, "review");
+  assert.ok(board?.tickets[0]?.job.activity.some((event) => event.type === "note" && event.text === "ran through the bundle"));
+  assert.match(await readFile(join(project, ".issues", ".jobs", "bin", "mdticket"), "utf8"), new RegExp(`'${join(plugin, "dist", "mdticket.js")}'`));
+
+  const client = new Client({ name: "plugin-test", version: "0" });
+  await client.connect(new StdioClientTransport({ command: bin, args: ["mcp"], cwd: project, env: env as Record<string, string> }));
+  t.after(() => client.close());
+  const { tools } = await client.listTools();
+  assert.ok(tools.some((tool) => tool.name === "get_ticket"));
+  const listed = await client.callTool({ name: "list_tickets", arguments: {} });
+  assert.match(JSON.stringify(listed.content), /MDT-1/);
+});

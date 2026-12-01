@@ -1,0 +1,8 @@
+{
+  "name": "mdticket",
+  "version": "0.1.0",
+  "description": "Markdown tickets and a kanban board driven by coding agents",
+  "author": {
+    "name": "Luiz Lahr"
+  }
+}

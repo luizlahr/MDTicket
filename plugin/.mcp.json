@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "mdticket": {
+      "type": "stdio",
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/mdticket.js", "mcp"]
+    }
+  }
+}

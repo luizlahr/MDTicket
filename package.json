@@ -12,10 +12,12 @@
   "scripts": {
     "test": "node --test 'src/**/*.test.ts' 'web/src/**/*.test.ts'",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
-    "check": "npm run typecheck && npm test",
+    "check": "npm run typecheck && npm test && npm run release:check",
     "build": "vite build web",
     "dev": "node scripts/dev.ts",
-    "demo": "npm run build && node scripts/demo.ts"
+    "demo": "npm run build && node scripts/demo.ts",
+    "release": "node scripts/release.ts",
+    "release:check": "node scripts/release.ts --check"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
@@ -28,6 +30,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "^0.28.2",
     "marked": "^18.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
