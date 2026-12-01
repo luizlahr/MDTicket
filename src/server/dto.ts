@@ -3,6 +3,7 @@ import type {
   Board,
   BoardTicket,
   Config,
+  Cost,
   InvalidTicket,
   JobEvent,
   JobState,
@@ -21,11 +22,19 @@ export interface ReviewRoundDto {
   readonly reviews: readonly Review[];
 }
 
+export interface CostDto {
+  readonly total: number;
+  readonly byRound: readonly { readonly round: number; readonly cost_usd: number }[];
+  readonly byModel: readonly { readonly model: string; readonly cost_usd: number }[];
+}
+
 export interface JobDto {
   readonly status: RunStatus;
   readonly round: number;
   readonly session?: string;
   readonly flow?: string;
+  readonly model?: string;
+  readonly cost: CostDto;
   readonly statusNote?: string;
   readonly reviews: readonly ReviewRoundDto[];
   readonly activity: readonly JobEvent[];
@@ -90,6 +99,14 @@ function statusNote({ status, events }: JobState): string | undefined {
   }
 }
 
+function costDto({ total, byRound, byModel }: Cost): CostDto {
+  return {
+    total,
+    byRound: [...byRound].map(([round, cost_usd]) => ({ round, cost_usd })).sort((a, b) => a.round - b.round),
+    byModel: [...byModel].map(([model, cost_usd]) => ({ model, cost_usd })).sort((a, b) => b.cost_usd - a.cost_usd),
+  };
+}
+
 function jobDto(job: JobState): JobDto {
   const note = statusNote(job);
   return {
@@ -97,6 +114,8 @@ function jobDto(job: JobState): JobDto {
     round: job.round,
     ...(job.session === undefined ? {} : { session: job.session }),
     ...(job.flow === undefined ? {} : { flow: job.flow }),
+    ...(job.model === undefined ? {} : { model: job.model }),
+    cost: costDto(job.cost),
     ...(note === undefined ? {} : { statusNote: note }),
     reviews: [...job.reviewsByRound]
       .map(([round, reviews]) => ({ round, reviews }))

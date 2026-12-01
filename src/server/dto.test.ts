@@ -34,6 +34,7 @@ test("toDto is plain JSON with reviews per round, newest activity first, and no 
     round: 2,
     session: "s1",
     flow: "/poteto-mode",
+    cost: { total: 0, byRound: [], byModel: [] },
     reviews: [
       {
         round: 1,
@@ -100,4 +101,29 @@ test("tickets are ordered by rank, then by id number, with unranked tickets last
   const ids = toDto(await loadBoard(root)).tickets.map((t) => t.meta.id);
 
   assert.deepEqual(ids, ["MDT-11", "MDT-2", "MDT-7", "MDT-1", "MDT-3", "MDT-4", "MDT-5", "MDT-6", "MDT-8", "MDT-9", "MDT-10"]);
+});
+
+test("cost is listed by round in order and by model from the most expensive", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "Costly" });
+  await appendEvent(root, MDT1, { type: "run_started", flow: "/f", model: "opus" });
+  await appendEvent(root, MDT1, { type: "usage", cost_usd: 1.5, model: "claude-opus-5-5", models: { "claude-opus-5-5": 1.25, "claude-haiku-4-5": 0.25 } });
+  await appendEvent(root, MDT1, { type: "round_started" });
+  await appendEvent(root, MDT1, { type: "usage", cost_usd: 2, model: "claude-sonnet-4-5" });
+
+  const { job } = find(toDto(await loadBoard(root)).tickets, "MDT-1");
+
+  assert.equal(job.model, "claude-sonnet-4-5");
+  assert.deepEqual(job.cost, {
+    total: 3.5,
+    byRound: [
+      { round: 1, cost_usd: 1.5 },
+      { round: 2, cost_usd: 2 },
+    ],
+    byModel: [
+      { model: "claude-sonnet-4-5", cost_usd: 2 },
+      { model: "claude-opus-5-5", cost_usd: 1.25 },
+      { model: "claude-haiku-4-5", cost_usd: 0.25 },
+    ],
+  });
 });
