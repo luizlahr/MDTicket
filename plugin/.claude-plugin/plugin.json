@@ -4,5 +4,17 @@
   "description": "Markdown tickets and a kanban board driven by coding agents",
   "author": {
     "name": "Luiz Lahr"
-  }
+  },
+  "homepage": "https://github.com/luizlahr/MDTicket#readme",
+  "repository": "https://github.com/luizlahr/MDTicket",
+  "license": "MIT",
+  "keywords": [
+    "claude-code",
+    "claude-code-plugin",
+    "kanban",
+    "markdown",
+    "tickets",
+    "agents",
+    "mcp"
+  ]
 }

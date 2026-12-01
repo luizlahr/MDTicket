@@ -2,6 +2,23 @@
   "name": "mdticket",
   "version": "0.1.0",
   "description": "Markdown tickets and a kanban board driven by coding agents",
+  "license": "MIT",
+  "author": "Luiz Lahr",
+  "homepage": "https://github.com/luizlahr/MDTicket#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/luizlahr/MDTicket.git"
+  },
+  "bugs": "https://github.com/luizlahr/MDTicket/issues",
+  "keywords": [
+    "claude-code",
+    "claude-code-plugin",
+    "kanban",
+    "markdown",
+    "tickets",
+    "agents",
+    "mcp"
+  ],
   "type": "module",
   "bin": {
     "mdticket": "./src/cli/main.ts"

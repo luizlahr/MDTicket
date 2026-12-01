@@ -18,8 +18,9 @@ const PACKAGE_DIR = /^(.*\/node_modules\/(?:@[^/]+\/)?[^/]+)\//;
 const LICENSE_FILE = /^(?:licen[cs]e|copying)(?:\.\w+)?$/i;
 
 function manifest(): string {
-  const { name, version, description } = pkg;
-  return `${JSON.stringify({ name, version, description, author: { name: "Luiz Lahr" } }, null, 2)}\n`;
+  const { name, version, description, license, homepage, keywords } = pkg;
+  const repository = "https://github.com/luizlahr/MDTicket";
+  return `${JSON.stringify({ name, version, description, author: { name: pkg.author }, homepage, repository, license, keywords }, null, 2)}\n`;
 }
 
 function packageDirs(modules: Iterable<string>): Set<string> {
