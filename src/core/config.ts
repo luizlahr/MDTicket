@@ -1,10 +1,35 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import YAML from "yaml";
-import { MdtError, fields, isErrnoCode, isNonEmptyString, isRecord, isString, oneOf } from "./parse.ts";
-import type { Column, Config, Flow, IssuesRoot, PhaseName } from "./types.ts";
+import {
+  MdtError,
+  fields,
+  isErrnoCode,
+  isNonEmptyString,
+  isNonEmptyStringArray,
+  isRecord,
+  isString,
+  oneOf,
+  type Fields,
+} from "./parse.ts";
+import type { Column, Config, Effort, Flow, IssuesRoot, PermissionMode, PhaseName, RunSettings } from "./types.ts";
 
 const PREFIX = /^[A-Za-z][A-Za-z0-9]*$/;
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const satisfies readonly Effort[];
+const PERMISSION_MODES = ["default", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "auto"] as const satisfies readonly PermissionMode[];
+const DEFAULT_MAX_PARALLEL = 2;
+const DEFAULT_PERMISSION_MODE: PermissionMode = "acceptEdits";
+
+const isEffort = oneOf(EFFORTS);
+const isPermissionMode = oneOf(PERMISSION_MODES);
+
+function isPositiveNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+function isPositiveInteger(value: unknown): value is number {
+  return Number.isInteger(value) && isPositiveNumber(value);
+}
 
 function isPrefix(value: unknown): value is string {
   return typeof value === "string" && PREFIX.test(value);
@@ -12,6 +37,29 @@ function isPrefix(value: unknown): value is string {
 
 export function isPhaseName(value: unknown): value is PhaseName {
   return isNonEmptyString(value) && value.trim() === value && !value.includes(",");
+}
+
+function parseRunSettings(f: Fields): RunSettings {
+  const model = f.optional("model", isNonEmptyString, "a model name like opus or claude-opus-5-5");
+  const effort = f.optional("effort", isEffort, EFFORTS.join(" | "));
+  const max_budget_usd = f.optional("max_budget_usd", isPositiveNumber, "a dollar amount above 0");
+  return {
+    ...(model === undefined ? {} : { model }),
+    ...(effort === undefined ? {} : { effort }),
+    ...(max_budget_usd === undefined ? {} : { max_budget_usd }),
+  };
+}
+
+export function runSettings(config: Config, phase: PhaseName): RunSettings {
+  const column = config.columns.find((c) => c.name === phase);
+  const model = column?.model ?? config.model;
+  const effort = column?.effort ?? config.effort;
+  const max_budget_usd = column?.max_budget_usd ?? config.max_budget_usd;
+  return {
+    ...(model === undefined ? {} : { model }),
+    ...(effort === undefined ? {} : { effort }),
+    ...(max_budget_usd === undefined ? {} : { max_budget_usd }),
+  };
 }
 
 function parseColumns(input: unknown, problems: string[]): Column[] {
@@ -30,6 +78,7 @@ function parseColumns(input: unknown, problems: string[]): Column[] {
     const description = f.required("description", isString, "a string");
     const skill = f.optional("skill", isNonEmptyString, "a non-empty string");
     const context = f.optional("context", isString, "a string");
+    const settings = parseRunSettings(f);
     if (name === undefined || description === undefined) return;
     if (columns.some((c) => c.name === name)) problems.push(`column "${name}" is listed twice`);
     columns.push({
@@ -37,6 +86,7 @@ function parseColumns(input: unknown, problems: string[]): Column[] {
       description,
       ...(skill === undefined ? {} : { skill }),
       ...(context === undefined ? {} : { context }),
+      ...settings,
     });
   });
   return columns;
@@ -72,11 +122,24 @@ export function parseConfig(input: unknown): Config {
     problems.push(`intake "${intakeName}" is not one of the columns`);
   }
   const flow = parseFlow(input["flow"], problems);
+  const settings = parseRunSettings(f);
+  const max_parallel = f.optional("max_parallel", isPositiveInteger, "a whole number above 0") ?? DEFAULT_MAX_PARALLEL;
+  const permission_mode = f.optional("permission_mode", isPermissionMode, PERMISSION_MODES.join(" | ")) ?? DEFAULT_PERMISSION_MODE;
+  const allowed_tools = f.optional("allowed_tools", isNonEmptyStringArray, "a list of tool rules like Bash(npm test:*)");
   const [first, ...rest] = columns;
   if (problems.length > 0 || prefix === undefined || intake === undefined || flow === undefined || first === undefined) {
     throw new MdtError("invalid_config", `invalid config: ${problems.join("; ")}`);
   }
-  return { prefix, flow, intake, columns: [first, ...rest] };
+  return {
+    prefix,
+    flow,
+    intake,
+    columns: [first, ...rest],
+    ...settings,
+    max_parallel,
+    permission_mode,
+    ...(allowed_tools === undefined ? {} : { allowed_tools }),
+  };
 }
 
 export function stringifyConfig(config: Config): string {

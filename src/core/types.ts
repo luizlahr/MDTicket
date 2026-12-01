@@ -9,18 +9,30 @@ export type Flow =
   | { readonly mode: "single"; readonly command: string }
   | { readonly mode: "per_phase" };
 
-export interface Column {
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+export type PermissionMode = "default" | "acceptEdits" | "plan" | "bypassPermissions" | "dontAsk" | "auto";
+
+export interface RunSettings {
+  readonly model?: string;
+  readonly effort?: Effort;
+  readonly max_budget_usd?: number;
+}
+
+export interface Column extends RunSettings {
   readonly name: PhaseName;
   readonly description: string;
   readonly skill?: string;
   readonly context?: string;
 }
 
-export interface Config {
+export interface Config extends RunSettings {
   readonly prefix: string;
   readonly intake: PhaseName;
   readonly flow: Flow;
   readonly columns: readonly [Column, ...Column[]];
+  readonly max_parallel: number;
+  readonly permission_mode: PermissionMode;
+  readonly allowed_tools?: readonly string[];
 }
 
 export type TicketKind = "task" | "bug" | "spike" | "sprint";

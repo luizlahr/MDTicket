@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import YAML from "yaml";
-import { loadConfig, parseConfig, stringifyConfig } from "./config.ts";
-import type { IssuesRoot } from "./types.ts";
+import { loadConfig, parseConfig, runSettings, stringifyConfig } from "./config.ts";
+import type { IssuesRoot, PhaseName } from "./types.ts";
 
 const valid = {
   prefix: "MDT",
@@ -18,8 +18,49 @@ const valid = {
   ],
 };
 
-test("parses a single-flow config", () => {
-  assert.deepEqual(parseConfig(valid), valid);
+const defaults = { max_parallel: 2, permission_mode: "acceptEdits" };
+
+test("parses a single-flow config and fills the runner defaults", () => {
+  assert.deepEqual(parseConfig(valid), { ...valid, ...defaults });
+});
+
+test("run settings come from the column, then the top level", () => {
+  const config = parseConfig({
+    ...valid,
+    model: "opus",
+    effort: "high",
+    max_budget_usd: 5,
+    max_parallel: 3,
+    permission_mode: "bypassPermissions",
+    allowed_tools: ["Bash(npm test:*)"],
+    columns: [
+      { name: "backlog", description: "Not ready" },
+      { name: "todo", description: "Ready", model: "sonnet", max_budget_usd: 1.5 },
+      { name: "done", description: "Shipped" },
+    ],
+  });
+
+  assert.equal(config.max_parallel, 3);
+  assert.equal(config.permission_mode, "bypassPermissions");
+  assert.deepEqual(config.allowed_tools, ["Bash(npm test:*)"]);
+  assert.deepEqual(runSettings(config, "todo" as PhaseName), { model: "sonnet", effort: "high", max_budget_usd: 1.5 });
+  assert.deepEqual(runSettings(config, "backlog" as PhaseName), { model: "opus", effort: "high", max_budget_usd: 5 });
+  assert.deepEqual(runSettings(parseConfig(valid), "todo" as PhaseName), {});
+});
+
+test("rejects run settings claude would not accept", () => {
+  const bad = [
+    { effort: "extreme" },
+    { max_budget_usd: 0 },
+    { max_parallel: 1.5 },
+    { max_parallel: 0 },
+    { permission_mode: "yolo" },
+    { allowed_tools: "Bash" },
+    { columns: [{ name: "todo", description: "", model: "" }] },
+  ];
+  for (const input of bad) {
+    assert.throws(() => parseConfig({ ...valid, ...input }), { code: "invalid_config" }, JSON.stringify(input));
+  }
 });
 
 test("per_phase flow needs no command", () => {
@@ -64,7 +105,7 @@ test("stringified config loads back unchanged", async () => {
   const config = parseConfig(valid);
   await writeFile(join(root, "config.yaml"), stringifyConfig(config));
   assert.deepEqual(await loadConfig(root as IssuesRoot), config);
-  assert.deepEqual(YAML.parse(stringifyConfig(config)), valid);
+  assert.deepEqual(YAML.parse(stringifyConfig(config)), { ...valid, ...defaults });
 });
 
 test("a YAML syntax error is an invalid_config error", async () => {
