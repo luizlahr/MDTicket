@@ -1,5 +1,6 @@
 import { useDraggable } from "@dnd-kit/core";
 import type { KeyboardEvent } from "react";
+import { PrLink, RiskBadge } from "./chips.tsx";
 import { footerStatus, spend } from "./format.ts";
 import { FlagIcon, LockIcon, PersonIcon } from "./icons.tsx";
 import type { ReviewRoundDto, TicketDto, TicketId, TicketMode } from "./model.ts";
@@ -90,6 +91,7 @@ function CardBody({ ticket, now, queued, onUnflag, onStop }: CardProps) {
         <StatusMark state={card.state} mode={meta.mode} />
         <span className="card-id">{meta.id}</span>
         <span className="card-kind">{KIND_LABEL[meta.kind].toLowerCase()}</span>
+        {job.risk === undefined ? null : <RiskBadge risk={job.risk} />}
         {meta.priority === undefined ? null : <span className="card-priority">{meta.priority}</span>}
       </div>
       <h3 className="card-title">{meta.title}</h3>
@@ -115,7 +117,10 @@ function CardBody({ ticket, now, queued, onUnflag, onStop }: CardProps) {
       )}
       {job.reviews.length === 0 ? null : <ReviewRows rounds={job.reviews} current={job.round} />}
       <div className="card-foot">
-        <span>{facts.join(" · ")}</span>
+        <span className="card-facts">
+          {facts.length === 0 ? null : <span>{facts.join(" · ")}</span>}
+          {job.pr === undefined ? null : <PrLink pr={job.pr} />}
+        </span>
         <span className="card-status" data-tone={footer.tone} title={footer.text}>
           {footer.text}
         </span>

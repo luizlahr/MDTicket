@@ -1,4 +1,4 @@
-import type { JobDto, JobEvent, PrDto, TicketDto } from "./model.ts";
+import type { JobDto, JobEvent, PullRequest, TicketDto } from "./model.ts";
 import { REVIEW_STATUS, type CardStatus, type Tone } from "./status.ts";
 
 export function ago(iso: string, now: number): string {
@@ -28,7 +28,7 @@ export function ordinal(place: number): string {
   return `${place}${suffix}`;
 }
 
-export function prLabel({ number, merged }: PrDto): string {
+export function prLabel({ number, merged }: PullRequest): string {
   return `#${number} ${merged ? "merged" : "open"}`;
 }
 

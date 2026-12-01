@@ -2,11 +2,21 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { ApiError, api, messageOf } from "./api.ts";
 import { joinSections, splitSections, withTexts, type SplitBody } from "../../src/core/sections.ts";
 import { StatusMark } from "./Card.tsx";
-import { ago, describeEvent, ordinal, usd } from "./format.ts";
+import { PrLink, RiskBadge } from "./chips.tsx";
+import { ago, describeEvent, ordinal, spend, usd } from "./format.ts";
 import { CloseIcon, RefreshIcon } from "./icons.tsx";
 import { renderMarkdown } from "./markdown.ts";
-import type { JobDto, TicketContentDto, TicketDto, TicketId, TicketKind, TicketMode, TicketPatch } from "./model.ts";
-import { cardStatus, columnLabel, KINDS, KIND_LABEL, MODES, MODE_LABEL, RUN_STATUS } from "./status.ts";
+import type {
+  JobDto,
+  ReviewRoundDto,
+  TicketContentDto,
+  TicketDto,
+  TicketId,
+  TicketKind,
+  TicketMode,
+  TicketPatch,
+} from "./model.ts";
+import { cardStatus, columnLabel, KINDS, KIND_LABEL, MODES, MODE_LABEL, REVIEW_STATUS, RUN_STATUS } from "./status.ts";
 
 interface Draft {
   readonly title: string;
@@ -193,9 +203,53 @@ function CostList({ rows }: { readonly rows: readonly (readonly [string, number]
   );
 }
 
+function RunSummary({ job }: { readonly job: JobDto }) {
+  const { risk, pr } = job;
+  const money = spend(job);
+  if (risk === undefined && pr === undefined && money === undefined) return null;
+  return (
+    <div className="panel-summary">
+      {risk === undefined ? null : <RiskBadge risk={risk} />}
+      {money === undefined ? null : <span title={COST_CAVEAT}>{money}</span>}
+      {pr === undefined ? null : <PrLink pr={pr} />}
+      {risk?.note === undefined ? null : <p className="risk-note">{risk.note}</p>}
+    </div>
+  );
+}
+
+function Reviews({ rounds, current }: { readonly rounds: readonly ReviewRoundDto[]; readonly current: number }) {
+  if (rounds.length === 0) return null;
+  return (
+    <section className="panel-reviews">
+      <h3>Reviews</h3>
+      {rounds.map(({ round, reviews }) => (
+        <div key={round} className="review-block" data-current={round === current}>
+          <span className="review-round">R{round}</span>
+          <ul className="review-list">
+            {reviews.map((review) => {
+              const look = REVIEW_STATUS[review.status];
+              return (
+                <li key={review.name}>
+                  <span className="badge" data-tone={look.tone}>
+                    {review.name}
+                  </span>
+                  <span className="review-state" data-tone={look.tone}>
+                    {look.label}
+                  </span>
+                  {review.note === undefined ? null : <span className="review-note">{review.note}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function RunFacts({ job }: { readonly job: JobDto }) {
-  const { session, model, cost } = job;
-  if (session === undefined && cost.total === 0) return null;
+  const { session, model, risk, pr, cost } = job;
+  if (session === undefined && cost.total === 0 && risk === undefined && pr === undefined) return null;
   return (
     <section className="panel-run">
       <h3>Run</h3>
@@ -213,6 +267,23 @@ function RunFacts({ job }: { readonly job: JobDto }) {
           <>
             <dt>Model</dt>
             <dd>{model}</dd>
+          </>
+        )}
+        {risk === undefined ? null : (
+          <>
+            <dt>Risk</dt>
+            <dd className="risk-fact">
+              <RiskBadge risk={risk} />
+              {risk.note === undefined ? null : <span>{risk.note}</span>}
+            </dd>
+          </>
+        )}
+        {pr === undefined ? null : (
+          <>
+            <dt>Pull request</dt>
+            <dd>
+              <PrLink pr={pr} />
+            </dd>
           </>
         )}
         {cost.total === 0 ? null : (
@@ -345,6 +416,8 @@ function Editor({ ticket, ticketIds, now, queued, onClose, onStop }: Omit<PanelP
         </button>
       </div>
 
+      <RunSummary job={job} />
+
       {conflict ? (
         <div className="notice" role="alert">
           <span>This ticket changed on disk. Reload to see it; your unsaved edits will be discarded.</span>
@@ -466,6 +539,8 @@ function Editor({ ticket, ticketIds, now, queued, onClose, onStop }: Omit<PanelP
           {error === undefined ? null : <span className="save-error">{error}</span>}
         </div>
       </form>
+
+      <Reviews rounds={job.reviews} current={job.round} />
 
       <RunFacts job={job} />
 
