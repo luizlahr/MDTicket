@@ -146,7 +146,7 @@ test("moving a ticket into intake starts one run in its own git worktree with th
   assert.equal(flag(call.args, "--model"), "opus");
   assert.equal(flag(call.args, "--effort"), "high");
   assert.equal(flag(call.args, "--max-budget-usd"), "2");
-  assert.deepEqual(allowedTools(call.args), ["Bash(npm test:*)", "Bash(mdticket:*)", ...MCP_TOOLS]);
+  assert.deepEqual(allowedTools(call.args), ["Bash(npm test:*)", "Bash(mdticket:*)", "Bash(git add:*)", "Bash(git commit:*)", ...MCP_TOOLS]);
   const prompt = flag(call.args, "-p") ?? "";
   assert.match(prompt, /^\/poteto-mode MDT-1\n/);
   for (const line of [join(h.root, "tickets", "MDT-1.md"), 'mdticket flag MDT-1 "your question"', "mdticket finish MDT-1 success", "Write the failing test first."]) {

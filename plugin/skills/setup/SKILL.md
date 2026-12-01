@@ -9,7 +9,9 @@ MDTicket keeps tickets as markdown files in `.issues/` at the project root. Whil
 
 ## 1. Locate the CLI
 
-Run `mdticket help`. If the command is not found, use `node "${CLAUDE_PLUGIN_ROOT}/dist/mdticket.js"` wherever this skill says `mdticket`. Run every command from the project root of the main checkout, not from a worktree.
+Run `mdticket help`. If the command is not found, use `sh "${CLAUDE_PLUGIN_ROOT}/bin/mdticket"` wherever this skill says `mdticket`. Run every command from the project root of the main checkout, not from a worktree.
+
+If it exits with "mdticket needs Node.js", stop. Show the user that message: MDTicket needs Node.js 24 or newer, and the user must install it and restart Claude Code before the board, the runner or the mdticket MCP tools work.
 
 ## 2. Check for an existing install
 

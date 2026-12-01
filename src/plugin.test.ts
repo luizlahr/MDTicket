@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { cp, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import pkg from "../package.json" with { type: "json" };
 import type { BoardDto } from "./server/dto.ts";
 import type { FakeStep } from "./test/fake-claude.ts";
 
@@ -65,10 +66,54 @@ test("a copy of the plugin outside the repo installs, serves the board, runs age
   assert.match(await readFile(join(project, ".issues", ".jobs", "bin", "mdticket"), "utf8"), new RegExp(`'${join(plugin, "dist", "mdticket.js")}'`));
 
   const client = new Client({ name: "plugin-test", version: "0" });
-  await client.connect(new StdioClientTransport({ command: bin, args: ["mcp"], cwd: project, env: env as Record<string, string> }));
+  const { command, args } = JSON.parse(await readFile(join(plugin, ".mcp.json"), "utf8")).mcpServers.mdticket;
+  const pluginArgs = (args as string[]).map((arg) => arg.replace("${CLAUDE_PLUGIN_ROOT}", plugin));
+  await client.connect(new StdioClientTransport({ command, args: pluginArgs, cwd: project, env: env as Record<string, string> }));
   t.after(() => client.close());
   const { tools } = await client.listTools();
   assert.ok(tools.some((tool) => tool.name === "get_ticket"));
   const listed = await client.callTool({ name: "list_tickets", arguments: {} });
   assert.match(JSON.stringify(listed.content), /MDT-1/);
+});
+
+const SYSTEM_NODES = ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"];
+
+async function exists(path: string): Promise<boolean> {
+  return access(path).then(() => true, () => false);
+}
+
+async function shim(home: string, path: string): Promise<{ code: number; stdout: string; stderr: string }> {
+  const env = { HOME: home, PATH: path };
+  return run("/bin/sh", [join(PLUGIN, "bin", "mdticket"), "--help"], { env }).then(
+    ({ stdout, stderr }) => ({ code: 0, stdout, stderr }),
+    (error: { code: number; stdout: string; stderr: string }) => error,
+  );
+}
+
+test("the shim requires the Node.js version package.json declares", async () => {
+  const min = /^min=(\d+)$/m.exec(await readFile(join(PLUGIN, "bin", "mdticket"), "utf8"))?.[1];
+  assert.equal(`>=${min}`, pkg.engines.node);
+});
+
+test("the shim finds nvm's node when PATH has none", async () => {
+  const home = await temp("mdt-home-");
+  const bin = join(home, ".nvm", "versions", "node", `v${process.versions.node}`, "bin");
+  await mkdir(bin, { recursive: true });
+  await symlink(process.execPath, join(bin, "node"));
+  const { code, stdout } = await shim(home, "/usr/bin:/bin");
+  assert.equal(code, 0);
+  assert.match(stdout, /^usage:/);
+});
+
+test("the shim explains a missing or old node instead of failing obscurely", async (t) => {
+  if ((await Promise.all(SYSTEM_NODES.map(exists))).some(Boolean)) return t.skip("a system node is installed");
+  const old = await temp("mdt-oldnode-");
+  await writeFile(join(old, "node"), "#!/bin/sh\necho v20.11.0\n", { mode: 0o755 });
+  const home = await temp("mdt-home-");
+  const missing = await shim(home, "/usr/bin:/bin");
+  assert.equal(missing.code, 127);
+  assert.match(missing.stderr, /needs Node\.js 24 or newer\. No node found/);
+  const outdated = await shim(home, `${old}:/usr/bin:/bin`);
+  assert.equal(outdated.code, 127);
+  assert.match(outdated.stderr, /Found: .*\(v20\.11\.0\)\./);
 });

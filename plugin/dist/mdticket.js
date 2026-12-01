@@ -46574,6 +46574,7 @@ import { createInterface } from "node:readline";
 // src/runner/claude.ts
 init_parse();
 var CLI_RULE = "Bash(mdticket:*)";
+var GIT_RULES = ["Bash(git add:*)", "Bash(git commit:*)"];
 var MCP_TOOLS = [
   "list_tickets",
   "get_ticket",
@@ -46592,6 +46593,7 @@ function startPrompt({ command, id: id2, ticketFile, context }) {
   return `${command} ${id2}
 
 You are running headless for the MDTicket ticket ${id2}. Read it at ${ticketFile}; do not edit that file directly.
+You work in a git worktree on the ticket's own branch. Commit your changes there with git add and git commit before you finish with success. Do not push.
 Prefer the mdticket MCP tools (get_ticket, update_section, add_note, flag, finish and the rest) when you have them.
 Otherwise report progress with the mdticket CLI, which is on your PATH:
 - mdticket note ${id2} "what you did or found"
@@ -46633,7 +46635,7 @@ function claudeArgs({ prompt, session, settings, permissionMode, allowedTools })
     ...settings.effort === void 0 ? [] : ["--effort", settings.effort],
     ...settings.max_budget_usd === void 0 ? [] : ["--max-budget-usd", String(settings.max_budget_usd)],
     "--allowedTools",
-    .../* @__PURE__ */ new Set([...allowedTools, CLI_RULE, ...MCP_TOOLS])
+    .../* @__PURE__ */ new Set([...allowedTools, CLI_RULE, ...GIT_RULES, ...MCP_TOOLS])
   ];
 }
 function oneLine(text2) {

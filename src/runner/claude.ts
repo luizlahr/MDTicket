@@ -3,6 +3,7 @@ import { isFiniteNumber, isNonEmptyString, isRecord, isString } from "../core/pa
 import type { JobEvent, PermissionMode, RunSettings, TicketId } from "../core/types.ts";
 
 export const CLI_RULE = "Bash(mdticket:*)";
+export const GIT_RULES = ["Bash(git add:*)", "Bash(git commit:*)"];
 export const MCP_TOOLS = [
   "list_tickets",
   "get_ticket",
@@ -29,6 +30,7 @@ export function startPrompt({ command, id, ticketFile, context }: StartPrompt): 
   return `${command} ${id}
 
 You are running headless for the MDTicket ticket ${id}. Read it at ${ticketFile}; do not edit that file directly.
+You work in a git worktree on the ticket's own branch. Commit your changes there with git add and git commit before you finish with success. Do not push.
 Prefer the mdticket MCP tools (get_ticket, update_section, add_note, flag, finish and the rest) when you have them.
 Otherwise report progress with the mdticket CLI, which is on your PATH:
 - mdticket note ${id} "what you did or found"
@@ -76,7 +78,7 @@ export function claudeArgs({ prompt, session, settings, permissionMode, allowedT
     ...(settings.effort === undefined ? [] : ["--effort", settings.effort]),
     ...(settings.max_budget_usd === undefined ? [] : ["--max-budget-usd", String(settings.max_budget_usd)]),
     "--allowedTools",
-    ...new Set([...allowedTools, CLI_RULE, ...MCP_TOOLS]),
+    ...new Set([...allowedTools, CLI_RULE, ...GIT_RULES, ...MCP_TOOLS]),
   ];
 }
 

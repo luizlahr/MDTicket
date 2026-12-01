@@ -1,2 +1,41 @@
 #!/bin/sh
-exec node "$(dirname "$0")/../dist/mdticket.js" "$@"
+min=24
+entry="$(dirname "$0")/../dist/mdticket.js"
+found=""
+
+usable() {
+  [ -x "$1" ] || return 1
+  version=$("$1" -v 2>/dev/null) || return 1
+  found="$found $1 ($version)"
+  major=${version#v}
+  major=${major%%.*}
+  [ "$major" -ge "$min" ] 2>/dev/null
+}
+
+node=""
+if usable "$(command -v node 2>/dev/null)"; then
+  node=$(command -v node)
+else
+  for candidate in \
+    "${NVM_DIR:-$HOME/.nvm}"/versions/node/*/bin/node \
+    "$HOME/.volta/bin/node" \
+    "$HOME/.local/share/fnm/aliases/default/bin/node" \
+    "$HOME/.local/share/mise/shims/node" \
+    "$HOME/.asdf/shims/node" \
+    /opt/homebrew/bin/node \
+    /usr/local/bin/node \
+    /usr/bin/node; do
+    usable "$candidate" && node=$candidate
+  done
+fi
+
+if [ -z "$node" ]; then
+  if [ -n "$found" ]; then
+    echo "mdticket needs Node.js $min or newer. Found:$found." >&2
+  else
+    echo "mdticket needs Node.js $min or newer. No node found on PATH or in nvm, volta, fnm, mise, asdf or Homebrew." >&2
+  fi
+  echo "Install Node.js $min+, then restart Claude Code so the mdticket MCP server can start." >&2
+  exit 127
+fi
+exec "$node" "$entry" "$@"
