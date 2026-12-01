@@ -1,0 +1,68 @@
+import { loadConfig } from "./config.ts";
+import { fold, readEvents } from "./jobs.ts";
+import { MdtError } from "./parse.ts";
+import { listTicketIds, readTicket, updateTicketMeta, type TicketFile } from "./ticket.ts";
+import type { Config, IssuesRoot, JobState, TicketId } from "./types.ts";
+
+export type BoardTicket = TicketFile & { readonly job: JobState; readonly blockedBy: readonly TicketId[] };
+
+export interface InvalidTicket {
+  readonly id: TicketId;
+  readonly error: string;
+}
+
+export interface Board {
+  readonly config: Config;
+  readonly tickets: readonly BoardTicket[];
+  readonly invalid: readonly InvalidTicket[];
+}
+
+async function loadEntry(root: IssuesRoot, id: TicketId): Promise<(TicketFile & { readonly job: JobState }) | InvalidTicket> {
+  try {
+    const [ticket, events] = await Promise.all([readTicket(root, id), readEvents(root, id)]);
+    return { ...ticket, job: fold(events) };
+  } catch (error) {
+    if (error instanceof MdtError) return { id, error: error.message };
+    throw error;
+  }
+}
+
+export async function loadBoard(root: IssuesRoot): Promise<Board> {
+  const config = await loadConfig(root);
+  const entries = await Promise.all((await listTicketIds(root)).map((id) => loadEntry(root, id)));
+  const loaded = entries.flatMap((entry) => ("job" in entry ? [entry] : []));
+  const invalid = entries.flatMap((entry) => ("error" in entry ? [entry] : []));
+  const done = config.columns[config.columns.length - 1]?.name;
+  const phases = new Map(loaded.map((ticket) => [ticket.meta.id, ticket.meta.phase]));
+  const tickets = loaded.map((ticket) => ({
+    ...ticket,
+    blockedBy: ticket.meta.depends_on.filter((dep) => phases.get(dep) !== done),
+  }));
+  return { config, tickets, invalid };
+}
+
+function unknownPhase(config: Config, phase: string): MdtError {
+  const names = config.columns.map((column) => column.name).join(", ");
+  return new MdtError("unknown_phase", `"${phase}" is not a column (columns: ${names})`);
+}
+
+export async function moveTicket(root: IssuesRoot, id: TicketId, phase: string): Promise<TicketFile> {
+  const config = await loadConfig(root);
+  const column = config.columns.find((c) => c.name === phase);
+  if (column === undefined) throw unknownPhase(config, phase);
+  const ticket = await readTicket(root, id);
+  if (ticket.meta.phase === column.name) return ticket;
+  if (fold(await readEvents(root, id)).status === "working") {
+    throw new MdtError("ticket_working", `${id} is being worked by an agent; it can move once the run finishes`);
+  }
+  return updateTicketMeta(root, id, { phase: column.name });
+}
+
+export async function advance(root: IssuesRoot, id: TicketId): Promise<TicketFile> {
+  const config = await loadConfig(root);
+  const ticket = await readTicket(root, id);
+  const index = config.columns.findIndex((c) => c.name === ticket.meta.phase);
+  if (index === -1) throw unknownPhase(config, ticket.meta.phase);
+  const next = config.columns[index + 1];
+  return next === undefined ? ticket : moveTicket(root, id, next.name);
+}
