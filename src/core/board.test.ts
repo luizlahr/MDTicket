@@ -66,6 +66,21 @@ test("moving to the current column changes nothing", async () => {
   const { root } = await tempProject();
   const created = await createTicket(root, { title: "x" });
   assert.deepEqual(await moveTicket(root, MDT1, "backlog"), created);
+  assert.deepEqual(await readEvents(root, MDT1), []);
+});
+
+test("every move records where the ticket came from and went to", async () => {
+  const { root } = await tempProject();
+  await createTicket(root, { title: "x" });
+
+  await moveTicket(root, MDT1, "todo", "human");
+  await moveTicket(root, MDT1, "review");
+
+  const moves = (await readEvents(root, MDT1)).map(({ t: _t, ...rest }) => rest);
+  assert.deepEqual(moves, [
+    { type: "moved", from: "backlog", to: "todo", by: "human" },
+    { type: "moved", from: "todo", to: "review" },
+  ]);
 });
 
 test("advance moves to the next column and stops at the last", async () => {
@@ -95,6 +110,8 @@ test("recordEvent advances a ticket whose run finished with success, and only th
   assert.equal(succeeded.job.round, 2);
   assert.equal(succeeded.moved?.meta.phase, "review");
   assert.equal((await readTicket(root, MDT1)).meta.phase, "review");
+  const last = succeeded.job.events.at(-1);
+  assert.deepEqual(last, { type: "moved", from: "todo", to: "review", by: "auto-advance", t: last?.t });
 });
 
 test("recordEvent refuses a ticket that does not exist and writes no job log", async () => {

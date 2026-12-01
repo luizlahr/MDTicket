@@ -33,7 +33,7 @@ function unknownPhase(config: Config, phase: string): MdtError {
   return new MdtError("unknown_phase", `"${phase}" is not a column (columns: ${names})`);
 }
 
-export async function moveTicket(root: IssuesRoot, id: TicketId, phase: string): Promise<TicketFile> {
+export async function moveTicket(root: IssuesRoot, id: TicketId, phase: string, by?: string): Promise<TicketFile> {
   const config = await loadConfig(root);
   const column = config.columns.find((c) => c.name === phase);
   if (column === undefined) throw unknownPhase(config, phase);
@@ -42,7 +42,9 @@ export async function moveTicket(root: IssuesRoot, id: TicketId, phase: string):
   if (fold(await readEvents(root, id)).status === "working") {
     throw new MdtError("ticket_working", `${id} is being worked by an agent; it can move once the run finishes`);
   }
-  return updateTicket(root, id, { meta: { phase: column.name } });
+  const moved = await updateTicket(root, id, { meta: { phase: column.name } });
+  await appendEvent(root, id, { type: "moved", from: ticket.meta.phase, to: column.name, ...(by === undefined ? {} : { by }) });
+  return moved;
 }
 
 export async function advance(root: IssuesRoot, id: TicketId): Promise<TicketFile> {
@@ -51,7 +53,7 @@ export async function advance(root: IssuesRoot, id: TicketId): Promise<TicketFil
   const index = config.columns.findIndex((c) => c.name === ticket.meta.phase);
   if (index === -1) throw unknownPhase(config, ticket.meta.phase);
   const next = config.columns[index + 1];
-  return next === undefined ? ticket : moveTicket(root, id, next.name);
+  return next === undefined ? ticket : moveTicket(root, id, next.name, "auto-advance");
 }
 
 export interface Recorded {

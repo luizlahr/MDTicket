@@ -72,7 +72,27 @@ export type RunStatus = "idle" | "working" | "waiting" | "failed" | "success";
 export type ReviewStatus = "pending" | "running" | "failed" | "success";
 
 export type JobEvent =
-  | { readonly type: "run_started"; readonly t: string; readonly session?: string; readonly worktree?: string; readonly flow: string }
+  | {
+      readonly type: "run_started";
+      readonly t: string;
+      readonly flow: string;
+      readonly phase?: PhaseName;
+      readonly session?: string;
+      readonly worktree?: string;
+      readonly model?: string;
+    }
+  | { readonly type: "run_resumed"; readonly t: string; readonly session: string }
+  | { readonly type: "moved"; readonly t: string; readonly from: PhaseName; readonly to: PhaseName; readonly by?: string }
+  | {
+      readonly type: "usage";
+      readonly t: string;
+      readonly cost_usd: number;
+      readonly model?: string;
+      readonly input_tokens?: number;
+      readonly output_tokens?: number;
+      readonly duration_ms?: number;
+      readonly models?: Readonly<Record<string, number>>;
+    }
   | { readonly type: "round_started"; readonly t: string }
   | { readonly type: "review_set"; readonly t: string; readonly reviews: readonly string[] }
   | { readonly type: "review_result"; readonly t: string; readonly review: string; readonly status: ReviewStatus; readonly note?: string }
@@ -89,12 +109,20 @@ export interface Review {
   readonly note?: string;
 }
 
+export interface Cost {
+  readonly total: number;
+  readonly byRound: ReadonlyMap<number, number>;
+  readonly byModel: ReadonlyMap<string, number>;
+}
+
 export interface JobState {
   readonly status: RunStatus;
   readonly round: number;
   readonly session?: string;
   readonly worktree?: string;
   readonly flow?: string;
+  readonly model?: string;
+  readonly cost: Cost;
   readonly reviewsByRound: ReadonlyMap<number, readonly Review[]>;
   readonly events: readonly JobEvent[];
 }

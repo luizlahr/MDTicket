@@ -53,6 +53,18 @@ test("parseEvent validates against the event union", () => {
   assert.throws(() => ev("review_result", { review: "api", status: "meh" }), { code: "invalid_event" });
   assert.throws(() => parseEvent({ type: "round_started" }), { code: "invalid_event" });
   assert.throws(() => parseEvent([]), { code: "invalid_event" });
+  assert.throws(() => ev("usage", { model: "opus" }), { code: "invalid_event" });
+  assert.throws(() => ev("usage", { cost_usd: -1 }), { code: "invalid_event" });
+  assert.throws(() => ev("usage", { cost_usd: 1, models: { opus: "1" } }), { code: "invalid_event" });
+  assert.throws(() => ev("moved", { from: "todo" }), { code: "invalid_event" });
+  assert.throws(() => ev("run_resumed"), { code: "invalid_event" });
+  assert.deepEqual(ev("run_started", { flow: "/plan", phase: "todo", model: "opus" }), {
+    type: "run_started",
+    t: T,
+    flow: "/plan",
+    phase: "todo",
+    model: "opus",
+  });
 });
 
 const transitions: { name: string; events: JobEvent[]; status: string; round: number; session?: string }[] = [
@@ -111,6 +123,19 @@ const transitions: { name: string; events: JobEvent[]; status: string; round: nu
     round: 1,
   },
   { name: "notes change nothing", events: [start(), ev("note", { text: "hi" })], status: "working", round: 1 },
+  {
+    name: "moves and usage change no status",
+    events: [ev("moved", { from: "backlog", to: "todo" }), start(), ev("usage", { cost_usd: 1 })],
+    status: "working",
+    round: 1,
+  },
+  {
+    name: "a resume keeps the round and records its session",
+    events: [start({ session: "s1" }), ev("flagged", { note: "?" }), ev("unflagged", { by: "human" }), ev("run_resumed", { session: "s1" })],
+    status: "working",
+    round: 1,
+    session: "s1",
+  },
 ];
 
 for (const { name, events, status, round, session } of transitions) {
@@ -145,4 +170,26 @@ test("fold: reviews are tracked per round and earlier rounds are kept", () => {
       [2, [{ name: "api", status: "success" }]],
     ]),
   );
+});
+
+test("fold: usage sums cost per ticket, per round and per model, and keeps the last model", () => {
+  const state = fold([
+    start({ model: "opus" }),
+    ev("usage", { cost_usd: 1.25, model: "claude-opus-5-5", models: { "claude-opus-5-5": 1, "claude-haiku-4-5": 0.25 } }),
+    ev("run_resumed", { session: "s1" }),
+    ev("usage", { cost_usd: 0.5, model: "claude-opus-5-5" }),
+    ev("run_finished", { status: "failed" }),
+    start({ model: "sonnet" }),
+    ev("usage", { cost_usd: 2 }),
+  ]);
+
+  assert.equal(state.cost.total, 3.75);
+  assert.deepEqual(state.cost.byRound, new Map([[1, 1.75], [2, 2]]));
+  assert.deepEqual(
+    state.cost.byModel,
+    new Map([["claude-opus-5-5", 1.5], ["claude-haiku-4-5", 0.25], ["unknown", 2]]),
+  );
+  assert.equal(state.model, "sonnet");
+  assert.equal(fold([start({ model: "opus" }), ev("usage", { cost_usd: 0, model: "claude-opus-5-5" })]).model, "claude-opus-5-5");
+  assert.deepEqual(fold([]).cost, { total: 0, byRound: new Map(), byModel: new Map() });
 });

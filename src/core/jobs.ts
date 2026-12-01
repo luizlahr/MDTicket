@@ -1,5 +1,6 @@
 import { appendFile, mkdir, open, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isPhaseName } from "./config.ts";
 import {
   MdtError,
   fields,
@@ -11,7 +12,7 @@ import {
   oneOf,
   type Fields,
 } from "./parse.ts";
-import type { IssuesRoot, JobEvent, JobEventType, JobState, Review, ReviewStatus, RunStatus, TicketId } from "./types.ts";
+import type { Cost, IssuesRoot, JobEvent, JobEventType, JobState, Review, ReviewStatus, RunStatus, TicketId } from "./types.ts";
 
 type EventOf<K extends JobEventType> = Extract<JobEvent, { readonly type: K }>;
 type WithOptionalT<E> = E extends unknown ? Omit<E, "t"> & { readonly t?: string } : never;
@@ -20,18 +21,60 @@ export type JobEventInput = WithOptionalT<JobEvent>;
 const isReviewStatus = oneOf(["pending", "running", "failed", "success"] as const satisfies readonly ReviewStatus[]);
 const isFinishStatus = oneOf(["success", "failed"]);
 
+function isAmount(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function isCostByModel(value: unknown): value is Record<string, number> {
+  return isRecord(value) && Object.entries(value).every(([model, usd]) => model.trim() !== "" && isAmount(usd));
+}
+
 const builders: { readonly [K in JobEventType]: (t: string, f: Fields) => EventOf<K> | undefined } = {
   run_started: (t, f) => {
     const flow = f.required("flow", isNonEmptyString, "the flow or skill that runs");
+    const phase = f.optional("phase", isPhaseName, "the column the run started in");
     const session = f.optional("session", isNonEmptyString, "a session id");
     const worktree = f.optional("worktree", isNonEmptyString, "a path");
+    const model = f.optional("model", isNonEmptyString, "a model name");
     if (flow === undefined) return undefined;
     return {
       type: "run_started",
       t,
       flow,
+      ...(phase === undefined ? {} : { phase }),
       ...(session === undefined ? {} : { session }),
       ...(worktree === undefined ? {} : { worktree }),
+      ...(model === undefined ? {} : { model }),
+    };
+  },
+  run_resumed: (t, f) => {
+    const session = f.required("session", isNonEmptyString, "the session id that resumed");
+    return session === undefined ? undefined : { type: "run_resumed", t, session };
+  },
+  moved: (t, f) => {
+    const from = f.required("from", isPhaseName, "the column the ticket left");
+    const to = f.required("to", isPhaseName, "the column the ticket entered");
+    const by = f.optional("by", isNonEmptyString, "who moved it");
+    if (from === undefined || to === undefined) return undefined;
+    return { type: "moved", t, from, to, ...(by === undefined ? {} : { by }) };
+  },
+  usage: (t, f) => {
+    const cost_usd = f.required("cost_usd", isAmount, "a dollar amount");
+    const model = f.optional("model", isNonEmptyString, "a model name");
+    const input_tokens = f.optional("input_tokens", isAmount, "a token count");
+    const output_tokens = f.optional("output_tokens", isAmount, "a token count");
+    const duration_ms = f.optional("duration_ms", isAmount, "a duration in milliseconds");
+    const models = f.optional("models", isCostByModel, "an object of model names to dollar amounts");
+    if (cost_usd === undefined) return undefined;
+    return {
+      type: "usage",
+      t,
+      cost_usd,
+      ...(model === undefined ? {} : { model }),
+      ...(input_tokens === undefined ? {} : { input_tokens }),
+      ...(output_tokens === undefined ? {} : { output_tokens }),
+      ...(duration_ms === undefined ? {} : { duration_ms }),
+      ...(models === undefined ? {} : { models }),
     };
   },
   round_started: (t) => ({ type: "round_started", t }),
@@ -148,6 +191,8 @@ interface Fold {
   readonly session: string | undefined;
   readonly worktree: string | undefined;
   readonly flow: string | undefined;
+  readonly model: string | undefined;
+  readonly cost: Cost;
   readonly reviews: ReadonlyMap<number, readonly Review[]>;
 }
 
@@ -161,6 +206,18 @@ function withReview(reviews: readonly Review[], review: Review): readonly Review
     : [...reviews, review];
 }
 
+function addUsage(cost: Cost, round: number, usage: EventOf<"usage">): Cost {
+  const models = Object.entries(usage.models ?? {});
+  const parts = models.length > 0 ? models : [[usage.model ?? "unknown", usage.cost_usd] as const];
+  const byModel = new Map(cost.byModel);
+  for (const [model, usd] of parts) byModel.set(model, (byModel.get(model) ?? 0) + usd);
+  return {
+    total: cost.total + usage.cost_usd,
+    byRound: new Map(cost.byRound).set(round, (cost.byRound.get(round) ?? 0) + usage.cost_usd),
+    byModel,
+  };
+}
+
 function step(state: Fold, event: JobEvent): Fold {
   switch (event.type) {
     case "run_started":
@@ -171,7 +228,12 @@ function step(state: Fold, event: JobEvent): Fold {
         session: event.session ?? state.session,
         worktree: event.worktree ?? state.worktree,
         flow: event.flow,
+        model: event.model ?? state.model,
       };
+    case "run_resumed":
+      return { ...state, session: event.session };
+    case "usage":
+      return { ...state, model: event.model ?? state.model, cost: addUsage(state.cost, state.round, event) };
     case "round_started":
       return { ...state, phase: { status: "working" }, round: state.round + 1 };
     case "flagged":
@@ -194,6 +256,7 @@ function step(state: Fold, event: JobEvent): Fold {
       return { ...state, reviews: new Map(state.reviews).set(state.round, withReview(current, review)) };
     }
     case "note":
+    case "moved":
       return state;
     default: {
       const exhaustive: never = event;
@@ -208,18 +271,22 @@ const initial: Fold = {
   session: undefined,
   worktree: undefined,
   flow: undefined,
+  model: undefined,
+  cost: { total: 0, byRound: new Map(), byModel: new Map() },
   reviews: new Map(),
 };
 
 export function fold(events: readonly JobEvent[]): JobState {
-  const { phase, round, session, worktree, flow, reviews } = events.reduce(step, initial);
+  const { phase, round, session, worktree, flow, model, cost, reviews } = events.reduce(step, initial);
   return {
     status: phase.status,
     round,
+    cost,
     reviewsByRound: reviews,
     events,
     ...(session === undefined ? {} : { session }),
     ...(worktree === undefined ? {} : { worktree }),
     ...(flow === undefined ? {} : { flow }),
+    ...(model === undefined ? {} : { model }),
   };
 }

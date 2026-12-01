@@ -16,10 +16,46 @@ function withNote(text: string, note: string | undefined): string {
   return note === undefined ? text : `${text}: ${note}`;
 }
 
+export function usd(amount: number): string {
+  return amount > 0 && amount < 0.01 ? "<$0.01" : `$${amount.toFixed(2)}`;
+}
+
+function count(n: number): string {
+  if (n < 1_000) return String(n);
+  if (n < 1_000_000) return `${Math.round(n / 1_000)}k`;
+  return `${(n / 1_000_000).toFixed(1)}M`;
+}
+
+function duration(ms: number): string {
+  const seconds = Math.round(ms / 1_000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  return minutes < 60 ? `${minutes}m ${seconds % 60}s` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+function describeUsage(usage: Extract<JobEvent, { readonly type: "usage" }>): string {
+  const tokens =
+    usage.input_tokens === undefined || usage.output_tokens === undefined
+      ? undefined
+      : `${count(usage.input_tokens)} in, ${count(usage.output_tokens)} out`;
+  const parts = [
+    `Used ${usd(usage.cost_usd)}${usage.model === undefined ? "" : ` on ${usage.model}`}`,
+    ...(tokens === undefined ? [] : [tokens]),
+    ...(usage.duration_ms === undefined ? [] : [duration(usage.duration_ms)]),
+  ];
+  return parts.join(" · ");
+}
+
 export function describeEvent(event: JobEvent): string {
   switch (event.type) {
     case "run_started":
-      return `Run started with ${event.flow}`;
+      return `Run started${event.phase === undefined ? "" : ` in ${event.phase}`} with ${event.flow}${event.model === undefined ? "" : ` on ${event.model}`}`;
+    case "run_resumed":
+      return "Run resumed";
+    case "moved":
+      return `Moved from ${event.from} to ${event.to}${event.by === undefined ? "" : ` (${event.by})`}`;
+    case "usage":
+      return describeUsage(event);
     case "round_started":
       return "New round started";
     case "review_set":

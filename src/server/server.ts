@@ -254,7 +254,7 @@ const ROUTES: readonly Route[] = [
     sendJson(res, 200, { meta, body, mtimeMs } satisfies TicketContentDto);
   }),
   route("POST", "/api/tickets/:id/move", async ({ root, req, res, params }) => {
-    await moveTicket(root, idParam(params), parseMove(await readJson(req)));
+    await moveTicket(root, idParam(params), parseMove(await readJson(req)), "human");
     sendEmpty(res);
   }),
   route("POST", "/api/tickets/:id/unflag", async ({ root, res, params }) => {
