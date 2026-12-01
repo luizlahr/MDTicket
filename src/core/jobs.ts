@@ -6,7 +6,7 @@ import {
   isErrnoCode,
   isNonEmptyString,
   isRecord,
-  isStringArray,
+  isNonEmptyStringArray,
   isTimestamp,
   oneOf,
   type Fields,
@@ -36,7 +36,7 @@ const builders: { readonly [K in JobEventType]: (t: string, f: Fields) => EventO
   },
   round_started: (t) => ({ type: "round_started", t }),
   review_set: (t, f) => {
-    const reviews = f.required("reviews", isStringArray, "a list of review names");
+    const reviews = f.required("reviews", isNonEmptyStringArray, "a list of review names");
     return reviews === undefined ? undefined : { type: "review_set", t, reviews };
   },
   review_result: (t, f) => {

@@ -3,7 +3,7 @@ import { link, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile }
 import { basename, dirname, join } from "node:path";
 import YAML, { isScalar, type Document } from "yaml";
 import { isPhaseName, loadConfig } from "./config.ts";
-import { MdtError, fields, isErrnoCode, isNonEmptyString, isRecord, isStringArray, isTimestamp, oneOf } from "./parse.ts";
+import { MdtError, fields, isErrnoCode, isNonEmptyString, isRecord, isNonEmptyStringArray, isTimestamp, oneOf } from "./parse.ts";
 import type { IssuesRoot, Ticket, TicketId, TicketKind, TicketMeta, TicketMode } from "./types.ts";
 
 export const TICKET_KINDS = ["task", "bug", "spike", "sprint"] as const satisfies readonly TicketKind[];
@@ -49,7 +49,7 @@ function parseMeta(input: unknown, where: string): TicketMeta {
   const priority = f.optional("priority", isNonEmptyString, "a string");
   const assignee = f.optional("assignee", isNonEmptyString, "a string");
   const reporter = f.optional("reporter", isNonEmptyString, "a string");
-  const labels = f.optional("labels", isStringArray, "a list of strings") ?? [];
+  const labels = f.optional("labels", isNonEmptyStringArray, "a list of strings") ?? [];
   const parent = f.optional("parent", isTicketId, "a ticket id");
   const depends_on = f.optional("depends_on", isTicketIdList, "a list of ticket ids") ?? [];
   const rank = f.optional("rank", isFiniteNumber, "a number");
