@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { stringifyConfig } from "./config.ts";
-import { ensureGitignore } from "./jobs.ts";
+import { ensureIgnored } from "./jobs.ts";
 import { isErrnoCode } from "./parse.ts";
 import { resolveRoot } from "./root.ts";
 import type { Config, IssuesRoot } from "./types.ts";
@@ -79,6 +79,7 @@ export async function initProject(dir: string, config: Config): Promise<{ root: 
     if (await writeNew(path, text)) created.push(path);
   }
   const root = await resolveRoot(dir, { MDTICKET_ROOT: issues });
-  await ensureGitignore(root);
+  await ensureIgnored(root, ".jobs");
+  await ensureIgnored(root, ".worktrees");
   return { root, created };
 }

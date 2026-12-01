@@ -133,9 +133,7 @@ function jobPath(root: IssuesRoot, id: TicketId): string {
   return join(root, ".jobs", `${id}.jsonl`);
 }
 
-const IGNORES_JOBS = new Set([".jobs", ".jobs/", "/.jobs", "/.jobs/"]);
-
-export async function ensureGitignore(root: IssuesRoot): Promise<void> {
+export async function ensureIgnored(root: IssuesRoot, dir: ".jobs" | ".worktrees"): Promise<void> {
   const path = join(root, ".gitignore");
   let text = "";
   try {
@@ -143,14 +141,15 @@ export async function ensureGitignore(root: IssuesRoot): Promise<void> {
   } catch (error) {
     if (!isErrnoCode(error, "ENOENT")) throw error;
   }
-  if (text.split(/\r?\n/).some((line) => IGNORES_JOBS.has(line.trim()))) return;
-  await appendFile(path, `${text === "" || text.endsWith("\n") ? "" : "\n"}.jobs/\n`);
+  const ignores = new Set([dir, `${dir}/`, `/${dir}`, `/${dir}/`]);
+  if (text.split(/\r?\n/).some((line) => ignores.has(line.trim()))) return;
+  await appendFile(path, `${text === "" || text.endsWith("\n") ? "" : "\n"}${dir}/\n`);
 }
 
 export async function appendEvent(root: IssuesRoot, id: TicketId, input: JobEventInput): Promise<JobEvent> {
   const event: JobEvent = { t: input.t ?? new Date().toISOString(), ...input };
   await mkdir(join(root, ".jobs"), { recursive: true });
-  await ensureGitignore(root);
+  await ensureIgnored(root, ".jobs");
   const handle = await open(jobPath(root, id), "a+");
   try {
     const { size } = await handle.stat();

@@ -29,7 +29,7 @@ test("initProject lays out a project that tickets can be created in", async () =
   assert.equal(root, join(dir, ".issues"));
   assert.deepEqual(created, [join(root, "config.yaml"), join(root, "TEMPLATE.md")]);
   assert.deepEqual(await loadConfig(root), config);
-  assert.equal(await readFile(join(root, ".gitignore"), "utf8"), ".jobs/\n");
+  assert.equal(await readFile(join(root, ".gitignore"), "utf8"), ".jobs/\n.worktrees/\n");
 
   const ticket = await createTicket(root, { title: "First" });
   assert.equal(ticket.meta.id, "APP-1");
@@ -52,15 +52,15 @@ test("initProject never overwrites existing files", async () => {
   assert.deepEqual(again.created, []);
   assert.equal((await loadConfig(root)).prefix, "APP");
   assert.equal(await readFile(join(root, "TEMPLATE.md"), "utf8"), "---\nkind: bug\n---\nmine\n");
-  assert.equal(await readFile(join(root, ".gitignore"), "utf8"), ".jobs/\n");
+  assert.equal(await readFile(join(root, ".gitignore"), "utf8"), ".jobs/\n.worktrees/\n");
 });
 
-test("initProject adds .jobs/ to an existing .issues/.gitignore", async () => {
+test("initProject adds .jobs/ and .worktrees/ to an existing .issues/.gitignore", async () => {
   const dir = await tempDir();
   await mkdir(join(dir, ".issues"));
-  await writeFile(join(dir, ".issues", ".gitignore"), "*.bak\n");
+  await writeFile(join(dir, ".issues", ".gitignore"), "*.bak\n/.worktrees\n");
 
   const { root } = await initProject(dir, config);
 
-  assert.equal(await readFile(join(root, ".gitignore"), "utf8"), "*.bak\n.jobs/\n");
+  assert.equal(await readFile(join(root, ".gitignore"), "utf8"), "*.bak\n/.worktrees\n.jobs/\n");
 });
