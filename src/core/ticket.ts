@@ -3,7 +3,7 @@ import { link, mkdir, open, readFile, readdir, rename, stat, unlink, writeFile }
 import { basename, dirname, join } from "node:path";
 import YAML, { isScalar, type Document } from "yaml";
 import { isPhaseName, loadConfig } from "./config.ts";
-import { MdtError, fields, isErrnoCode, isNonEmptyString, isRecord, isStringArray, oneOf } from "./parse.ts";
+import { MdtError, fields, isErrnoCode, isNonEmptyString, isRecord, isStringArray, isTimestamp, oneOf } from "./parse.ts";
 import type { IssuesRoot, Ticket, TicketId, TicketKind, TicketMeta, TicketMode } from "./types.ts";
 
 export const TICKET_KINDS = ["task", "bug", "spike", "sprint"] as const satisfies readonly TicketKind[];
@@ -21,10 +21,6 @@ export function isTicketId(value: unknown): value is TicketId {
 
 function isTicketIdList(value: unknown): value is TicketId[] {
   return Array.isArray(value) && value.every(isTicketId);
-}
-
-function isTimestamp(value: unknown): value is string {
-  return isNonEmptyString(value) && !Number.isNaN(Date.parse(value));
 }
 
 function isFiniteNumber(value: unknown): value is number {

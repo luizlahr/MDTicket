@@ -32,6 +32,10 @@ export function isString(value: unknown): value is string {
   return typeof value === "string";
 }
 
+export function isTimestamp(value: unknown): value is string {
+  return isNonEmptyString(value) && !Number.isNaN(Date.parse(value));
+}
+
 export function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every(isNonEmptyString);
 }
