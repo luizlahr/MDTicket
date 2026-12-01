@@ -13,7 +13,9 @@
     "test": "node --test 'src/**/*.test.ts'",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "check": "npm run typecheck && npm test",
-    "build": "vite build web"
+    "build": "vite build web",
+    "dev": "node scripts/dev.ts",
+    "demo": "npm run build && node scripts/demo.ts"
   },
   "dependencies": {
     "yaml": "^2.9.1"
