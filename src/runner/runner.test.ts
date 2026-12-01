@@ -11,6 +11,7 @@ import { appendEvent, fold, readEvents } from "../core/jobs.ts";
 import { createTicket, parseTicketId, readTicket, updateTicket } from "../core/ticket.ts";
 import type { IssuesRoot, JobEvent, JobState } from "../core/types.ts";
 import { startServer, type RunningServer } from "../server/server.ts";
+import { MCP_TOOLS } from "./claude.ts";
 import type { FakeCall, FakeStep } from "../test/fake-claude.ts";
 import { CONFIG, gitProject, tempProject } from "../test/project.ts";
 
@@ -145,7 +146,7 @@ test("moving a ticket into intake starts one run in its own git worktree with th
   assert.equal(flag(call.args, "--model"), "opus");
   assert.equal(flag(call.args, "--effort"), "high");
   assert.equal(flag(call.args, "--max-budget-usd"), "2");
-  assert.deepEqual(allowedTools(call.args), ["Bash(npm test:*)", "Bash(mdticket:*)"]);
+  assert.deepEqual(allowedTools(call.args), ["Bash(npm test:*)", "Bash(mdticket:*)", ...MCP_TOOLS]);
   const prompt = flag(call.args, "-p") ?? "";
   assert.match(prompt, /^\/poteto-mode MDT-1\n/);
   for (const line of [join(h.root, "tickets", "MDT-1.md"), 'mdticket flag MDT-1 "your question"', "mdticket finish MDT-1 success", "Write the failing test first."]) {

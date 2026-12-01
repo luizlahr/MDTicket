@@ -3,6 +3,19 @@ import { isFiniteNumber, isNonEmptyString, isRecord, isString } from "../core/pa
 import type { JobEvent, PermissionMode, RunSettings, TicketId } from "../core/types.ts";
 
 export const CLI_RULE = "Bash(mdticket:*)";
+export const MCP_TOOLS = [
+  "list_tickets",
+  "get_ticket",
+  "create_ticket",
+  "update_section",
+  "add_note",
+  "flag",
+  "start_round",
+  "set_reviews",
+  "review_result",
+  "finish",
+  "move_ticket",
+].map((name) => `mcp__plugin_mdticket_mdticket__${name}`);
 const NOTE_LIMIT = 200;
 
 export interface StartPrompt {
@@ -15,8 +28,9 @@ export interface StartPrompt {
 export function startPrompt({ command, id, ticketFile, context }: StartPrompt): string {
   return `${command} ${id}
 
-You are running headless for the MDTicket ticket ${id}. Read it at ${ticketFile}; do not edit that file.
-Report progress with the mdticket CLI, which is on your PATH:
+You are running headless for the MDTicket ticket ${id}. Read it at ${ticketFile}; do not edit that file directly.
+Prefer the mdticket MCP tools (get_ticket, update_section, add_note, flag, finish and the rest) when you have them.
+Otherwise report progress with the mdticket CLI, which is on your PATH:
 - mdticket note ${id} "what you did or found"
 - mdticket flag ${id} "your question" when you need a human decision, then stop and end your turn
 - mdticket event ${id} review_set '{"reviews":["security","api"]}' when reviews start
@@ -62,7 +76,7 @@ export function claudeArgs({ prompt, session, settings, permissionMode, allowedT
     ...(settings.effort === undefined ? [] : ["--effort", settings.effort]),
     ...(settings.max_budget_usd === undefined ? [] : ["--max-budget-usd", String(settings.max_budget_usd)]),
     "--allowedTools",
-    ...new Set([...allowedTools, CLI_RULE]),
+    ...new Set([...allowedTools, CLI_RULE, ...MCP_TOOLS]),
   ];
 }
 
