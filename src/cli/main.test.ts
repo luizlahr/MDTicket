@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { mkdtemp, realpath } from "node:fs/promises";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -94,4 +95,23 @@ test("user errors exit 1 with one line on stderr", async () => {
   assert.match(await userError(cwd, "new", "x", "--bogus"), /Unknown option/);
   assert.match(await userError(cwd, "finish", "MDT-1", "maybe"), /usage/);
   assert.match(await userError(cwd, "launch"), /unknown command/);
+});
+
+test("serve prints the board URL and serves the project's tickets", async (t) => {
+  const cwd = await realpath(await mkdtemp(join(tmpdir(), "mdt-cli-")));
+  await ok(cwd, "init", "--prefix", "MDT");
+  await ok(cwd, "new", "Served");
+
+  const child = spawn(process.execPath, [MAIN, "serve", "--port", "0"], { cwd, env });
+  t.after(() => child.kill());
+  const [chunk] = await once(child.stdout, "data");
+  const url = String(chunk).trim();
+
+  assert.match(url, /^http:\/\/127\.0\.0\.1:\d+$/);
+  const board = await (await fetch(`${url}/api/board`)).json();
+  assert.deepEqual(
+    board.tickets.map((t: { meta: { title: string } }) => t.meta.title),
+    ["Served"],
+  );
+  assert.match(await userError(cwd, "serve", "--port", "http"), /--port/);
 });

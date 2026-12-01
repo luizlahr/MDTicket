@@ -8,6 +8,7 @@ import { MdtError, isRecord } from "../core/parse.ts";
 import { resolveRoot } from "../core/root.ts";
 import { createTicket, isTicketKind, parseTicketId, TICKET_KINDS } from "../core/ticket.ts";
 import type { BoardTicket, IssuesRoot } from "../core/types.ts";
+import { startServer } from "../server/server.ts";
 
 interface Command {
   readonly usage: string;
@@ -218,6 +219,20 @@ const commands: Record<string, Command> = {
         throw usageError(this.usage);
       }
       await record(id, { type: "run_finished", status, ...(values.note === undefined ? {} : { note: values.note }) });
+    },
+  },
+
+  serve: {
+    usage: "serve [--port 4317]",
+    async run(args) {
+      const { values, positionals } = parse(args, { port: { type: "string", default: "4317" } });
+      if (positionals.length > 0) throw usageError(this.usage);
+      const port = Number(values.port);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        throw new MdtError("invalid_argument", "--port must be a whole number from 0 to 65535");
+      }
+      const { url } = await startServer({ root: await root(), port });
+      out(url);
     },
   },
 };
