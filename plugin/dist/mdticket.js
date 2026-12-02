@@ -7502,13 +7502,13 @@ function parseColumns(input2, problems) {
 }
 function withTailColumns(columns, problems) {
   const own2 = columns.filter((column, i) => {
-    if (!TAIL.some((tail) => tail.name === column.name)) return true;
+    if (!TAIL.some((tail2) => tail2.name === column.name)) return true;
     if (i < columns.length - TAIL.length) {
       problems.push(`column "${column.name}" is fixed and belongs last; list it as one of the last two columns or leave it out`);
     }
     return false;
   });
-  return [...own2, ...TAIL.map((tail) => columns.find((column) => column.name === tail.name) ?? tail)];
+  return [...own2, ...TAIL.map((tail2) => columns.find((column) => column.name === tail2.name) ?? tail2)];
 }
 function parseReviews(input2, problems) {
   if (input2 === void 0 || input2 === null) return void 0;
@@ -7563,13 +7563,14 @@ function parseConfig(input2) {
   if (intakeName !== void 0 && columns.length > 0 && intake === void 0) {
     problems.push(`intake "${intakeName}" is not one of the columns`);
   }
-  if (intake !== void 0 && TAIL.some((tail) => tail.name === intake)) {
+  if (intake !== void 0 && TAIL.some((tail2) => tail2.name === intake)) {
     problems.push(`intake "${intake}" is a fixed column; agents start in one of your own columns`);
   }
   const flow = parseFlow(input2["flow"], problems);
   const settings = parseRunSettings(f);
   const reviews = parseReviews(input2["reviews"], problems) ?? DEFAULT_REVIEWS;
   const max_rounds = f.optional("max_rounds", isPositiveInteger, "a whole number above 0") ?? DEFAULT_MAX_ROUNDS;
+  const checks_timeout_minutes = f.optional("checks_timeout_minutes", isPositiveNumber, "minutes above 0") ?? DEFAULT_CHECKS_TIMEOUT_MINUTES;
   const max_parallel = f.optional("max_parallel", isPositiveInteger, "a whole number above 0") ?? DEFAULT_MAX_PARALLEL;
   const permission_mode = f.optional("permission_mode", isPermissionMode, PERMISSION_MODES.join(" | ")) ?? DEFAULT_PERMISSION_MODE;
   const allowed_tools = f.optional("allowed_tools", isNonEmptyStringArray, "a list of tool rules like Bash(npm test:*)");
@@ -7584,6 +7585,7 @@ function parseConfig(input2) {
     columns: [first, ...rest],
     reviews,
     max_rounds,
+    checks_timeout_minutes,
     ...settings,
     max_parallel,
     permission_mode,
@@ -7608,7 +7610,7 @@ async function loadConfig(root2) {
   }
   return parseConfig(doc.toJS());
 }
-var import_yaml, PREFIX, EFFORTS, PERMISSION_MODES, DEFAULT_MAX_PARALLEL, DEFAULT_MAX_ROUNDS, DEFAULT_PERMISSION_MODE, DEFAULT_REVIEWS, NEED_HUMAN, DONE, TAIL, isEffort, isPermissionMode;
+var import_yaml, PREFIX, EFFORTS, PERMISSION_MODES, DEFAULT_MAX_PARALLEL, DEFAULT_MAX_ROUNDS, DEFAULT_CHECKS_TIMEOUT_MINUTES, DEFAULT_PERMISSION_MODE, DEFAULT_REVIEWS, NEED_HUMAN, DONE, TAIL, isEffort, isPermissionMode;
 var init_config = __esm({
   "src/core/config.ts"() {
     "use strict";
@@ -7619,6 +7621,7 @@ var init_config = __esm({
     PERMISSION_MODES = ["manual", "acceptEdits", "plan", "bypassPermissions", "dontAsk", "auto"];
     DEFAULT_MAX_PARALLEL = 2;
     DEFAULT_MAX_ROUNDS = 3;
+    DEFAULT_CHECKS_TIMEOUT_MINUTES = 15;
     DEFAULT_PERMISSION_MODE = "acceptEdits";
     DEFAULT_REVIEWS = [{ name: "code" }];
     NEED_HUMAN = "need-human";
@@ -7770,6 +7773,10 @@ function step(state, event) {
       const current = state.reviews.get(state.round) ?? [];
       return { ...state, reviews: new Map(state.reviews).set(state.round, withReview(current, review)) };
     }
+    case "checks": {
+      const checks = { status: event.status, ...event.note === void 0 ? {} : { note: event.note } };
+      return { ...state, checks: new Map(state.checks).set(state.round, checks) };
+    }
     case "note":
     case "moved":
       return state;
@@ -7780,12 +7787,13 @@ function step(state, event) {
   }
 }
 function fold(events) {
-  const { phase, round, session, worktree, flow, model, risk, pr, cost, reviews } = events.reduce(step, initial);
+  const { phase, round, session, worktree, flow, model, risk, pr, cost, reviews, checks } = events.reduce(step, initial);
   return {
     status: phase.status,
     round,
     cost,
     reviewsByRound: reviews,
+    checksByRound: checks,
     events,
     ...session === void 0 ? {} : { session },
     ...worktree === void 0 ? {} : { worktree },
@@ -7856,9 +7864,9 @@ var init_jobs = __esm({
       },
       rated: (t, f) => {
         const risk = f.required("risk", isRiskLevel, RISK_LEVELS.join(" | "));
-        const note = f.optional("note", isNonEmptyString, "why it is rated that way");
+        const note2 = f.optional("note", isNonEmptyString, "why it is rated that way");
         if (risk === void 0) return void 0;
-        return { type: "rated", t, risk, ...note === void 0 ? {} : { note } };
+        return { type: "rated", t, risk, ...note2 === void 0 ? {} : { note: note2 } };
       },
       pr_opened: (t, f) => {
         const url2 = f.required("url", isNonEmptyString, "the pull request url");
@@ -7875,13 +7883,19 @@ var init_jobs = __esm({
       review_result: (t, f) => {
         const review = f.required("review", isNonEmptyString, "a review name");
         const status = f.required("status", isReviewStatus, "pending | running | failed | success");
-        const note = f.optional("note", isNonEmptyString, "a string");
+        const note2 = f.optional("note", isNonEmptyString, "a string");
         if (review === void 0 || status === void 0) return void 0;
-        return { type: "review_result", t, review, status, ...note === void 0 ? {} : { note } };
+        return { type: "review_result", t, review, status, ...note2 === void 0 ? {} : { note: note2 } };
+      },
+      checks: (t, f) => {
+        const status = f.required("status", isFinishStatus, "success | failed");
+        const note2 = f.optional("note", isNonEmptyString, "a string");
+        if (status === void 0) return void 0;
+        return { type: "checks", t, status, ...note2 === void 0 ? {} : { note: note2 } };
       },
       flagged: (t, f) => {
-        const note = f.required("note", isNonEmptyString, "what the human needs to decide");
-        return note === void 0 ? void 0 : { type: "flagged", t, note };
+        const note2 = f.required("note", isNonEmptyString, "what the human needs to decide");
+        return note2 === void 0 ? void 0 : { type: "flagged", t, note: note2 };
       },
       unflagged: (t, f) => {
         const by = f.required("by", isNonEmptyString, "who removed the flag");
@@ -7893,9 +7907,9 @@ var init_jobs = __esm({
       },
       run_finished: (t, f) => {
         const status = f.required("status", isFinishStatus, "success | failed");
-        const note = f.optional("note", isNonEmptyString, "a string");
+        const note2 = f.optional("note", isNonEmptyString, "a string");
         if (status === void 0) return void 0;
-        return { type: "run_finished", t, status, ...note === void 0 ? {} : { note } };
+        return { type: "run_finished", t, status, ...note2 === void 0 ? {} : { note: note2 } };
       }
     };
     EVENT_TYPES = Object.keys(builders);
@@ -7909,7 +7923,8 @@ var init_jobs = __esm({
       risk: void 0,
       pr: void 0,
       cost: { total: 0, byRound: /* @__PURE__ */ new Map(), byModel: /* @__PURE__ */ new Map() },
-      reviews: /* @__PURE__ */ new Map()
+      reviews: /* @__PURE__ */ new Map(),
+      checks: /* @__PURE__ */ new Map()
     };
   }
 });
@@ -8339,8 +8354,15 @@ function costDto({ total, byRound, byModel }) {
     byModel: [...byModel].map(([model, cost_usd]) => ({ model, cost_usd })).sort((a, b) => b.cost_usd - a.cost_usd)
   };
 }
+function reviewRounds({ reviewsByRound, checksByRound }) {
+  const rounds = [.../* @__PURE__ */ new Set([...reviewsByRound.keys(), ...checksByRound.keys()])].sort((a, b) => a - b);
+  return rounds.map((round) => {
+    const checks = checksByRound.get(round);
+    return { round, reviews: reviewsByRound.get(round) ?? [], ...checks === void 0 ? {} : { checks } };
+  });
+}
 function jobDto(job) {
-  const note = statusNote(job);
+  const note2 = statusNote(job);
   return {
     status: job.status,
     round: job.round,
@@ -8350,8 +8372,8 @@ function jobDto(job) {
     ...job.risk === void 0 ? {} : { risk: job.risk },
     ...job.pr === void 0 ? {} : { pr: job.pr },
     cost: costDto(job.cost),
-    ...note === void 0 ? {} : { statusNote: note },
-    reviews: [...job.reviewsByRound].map(([round, reviews]) => ({ round, reviews })).sort((a, b) => a.round - b.round),
+    ...note2 === void 0 ? {} : { statusNote: note2 },
+    reviews: reviewRounds(job),
     activity: job.events.slice(-ACTIVITY_LIMIT).toReversed()
   };
 }
@@ -15125,7 +15147,7 @@ var init_schemas = __esm({
           inst._zod.run = inst._zod.parse;
         });
       } else {
-        const runChecks = (payload, checks2, ctx) => {
+        const runChecks2 = (payload, checks2, ctx) => {
           if (payload.memo)
             return payload;
           let isAborted2 = aborted(payload);
@@ -15176,7 +15198,7 @@ var init_schemas = __esm({
             canary.aborted = true;
             return canary;
           }
-          const checkResult = runChecks(payload, checks, ctx);
+          const checkResult = runChecks2(payload, checks, ctx);
           if (checkResult instanceof Promise) {
             if (ctx.async === false)
               throw new $ZodAsyncError();
@@ -15201,9 +15223,9 @@ var init_schemas = __esm({
           if (result instanceof Promise) {
             if (ctx.async === false)
               throw new $ZodAsyncError();
-            return result.then((result2) => runChecks(result2, checks, ctx));
+            return result.then((result2) => runChecks2(result2, checks, ctx));
           }
-          return runChecks(result, checks, ctx);
+          return runChecks2(result, checks, ctx);
         };
       }
     }, {
@@ -40352,8 +40374,8 @@ var require_utils = __commonJS({
       }
       if (bestLength < 2) return hextets.join(":");
       const head = hextets.slice(0, bestStart).join(":");
-      const tail = hextets.slice(bestStart + bestLength).join(":");
-      return head + "::" + tail;
+      const tail2 = hextets.slice(bestStart + bestLength).join(":");
+      return head + "::" + tail2;
     }
     function normalizeIPv6Address(input2) {
       const compression = input2.indexOf("::");
@@ -46236,7 +46258,7 @@ var init_server3 = __esm({
         async (root2, args) => {
           const { meta: meta3, body, job, blockedBy } = findTicket(await loadBoard(root2), parseTicketId(args.id));
           const { preamble, sections } = splitSections(body);
-          const note = statusNote(job);
+          const note2 = statusNote(job);
           const reviews = job.reviewsByRound.get(job.round) ?? [];
           return {
             meta: meta3,
@@ -46248,7 +46270,7 @@ var init_server3 = __esm({
               ...job.risk === void 0 ? {} : { risk: job.risk },
               ...job.pr === void 0 ? {} : { pr: job.pr },
               cost_usd: job.cost.total,
-              ...note === void 0 ? {} : { statusNote: note },
+              ...note2 === void 0 ? {} : { statusNote: note2 },
               ...reviews.length === 0 ? {} : { reviews }
             },
             ...preamble.text === "" ? {} : { preamble: preamble.text },
@@ -46467,7 +46489,7 @@ var init_stdio2 = __esm({
 // src/cli/main.ts
 init_board();
 init_config();
-import { join as join11, relative } from "node:path";
+import { join as join12, relative } from "node:path";
 import { parseArgs } from "node:util";
 
 // src/core/init.ts
@@ -46580,6 +46602,35 @@ closed:
 
 <anything worth keeping for history or the next phase>
 `;
+var CHECKS = "checks.sh";
+function checksPath(root2) {
+  return join5(root2, CHECKS);
+}
+var CHECKS_SCRIPT = `#!/bin/sh
+# The MDTicket runner runs this script before it opens a pull request for a
+# finished ticket, with \`sh .issues/${CHECKS}\` from the root of the ticket's
+# worktree, after merging in the branch the pull request targets.
+#
+# Exit 0 and the ticket is delivered. Any other exit, or no exit within
+# checks_timeout_minutes, sends the ticket back to its agent with the output and
+# costs it a round; nothing is pushed until this passes.
+#
+# This file is yours to edit: put in the commands you would want run before a
+# change of yours merges, such as lint, typecheck, tests and build. Two
+# variables are set: MDTICKET_TICKET (the ticket id) and MDTICKET_BASE (the base
+# branch). The full output is kept in .issues/.jobs/$MDTICKET_TICKET.checks.log.
+#
+# Uncomment and adapt, or write your own:
+#
+# set -e
+# npm ci
+# npm run lint
+# npm run typecheck
+# npm test
+# npm run build
+
+echo "No checks yet: edit .issues/${CHECKS} to add this project's own."
+`;
 async function writeNew(path, text2) {
   try {
     await writeFile2(path, text2, { flag: "wx" });
@@ -46606,6 +46657,8 @@ async function initProject(dir, config2) {
   if (await mkdir3(tickets, { recursive: true }) !== void 0) created.push(tickets);
   const template = join5(root2, "TEMPLATE.md");
   if (await writeNew(template, TEMPLATE)) created.push(template);
+  const checks = checksPath(root2);
+  if (await writeNew(checks, CHECKS_SCRIPT)) created.push(checks);
   await ensureIgnored(root2, ".jobs");
   await ensureIgnored(root2, ".worktrees");
   return { root: root2, created };
@@ -46619,10 +46672,12 @@ init_ticket();
 // src/core/validate.ts
 init_board();
 init_config();
+import { access as access4 } from "node:fs/promises";
 init_parse();
 init_ticket();
 async function validateProject(root2) {
   const problems = [];
+  const notes = [];
   const attempt = async (load) => {
     try {
       return await load();
@@ -46648,7 +46703,14 @@ async function validateProject(root2) {
     const missing = [...meta3.depends_on, ...meta3.parent === void 0 ? [] : [meta3.parent]].filter((id2) => !known.has(id2));
     if (missing.length > 0) problems.push(`${path}: refers to tickets that do not exist: ${missing.join(", ")}`);
   }
-  return problems;
+  const hasChecks = await access4(checksPath(root2)).then(
+    () => true,
+    () => false
+  );
+  if (!hasChecks) {
+    notes.push(`no ${CHECKS}: finished tickets become pull requests without running any checks (mdticket init writes a starter)`);
+  }
+  return { problems, notes };
 }
 
 // src/server/lock.ts
@@ -46717,9 +46779,9 @@ init_board();
 init_parse();
 init_ticket();
 import { watch as watch2 } from "node:fs";
-import { readFile as readFile5, stat as stat2 } from "node:fs/promises";
+import { readFile as readFile6, stat as stat2 } from "node:fs/promises";
 import { createServer } from "node:http";
-import { extname, join as join10, resolve as resolve3, sep } from "node:path";
+import { extname, join as join11, resolve as resolve3, sep } from "node:path";
 
 // src/location.ts
 import { dirname as dirname3, join as join7 } from "node:path";
@@ -46736,11 +46798,218 @@ init_config();
 init_jobs();
 init_parse();
 init_ticket();
-import { spawn } from "node:child_process";
+import { spawn as spawn2 } from "node:child_process";
 import { randomUUID as randomUUID2 } from "node:crypto";
-import { mkdir as mkdir5, rename as rename2, writeFile as writeFile3 } from "node:fs/promises";
-import { delimiter, join as join9 } from "node:path";
+import { mkdir as mkdir6, readFile as readFile5, rename as rename2, writeFile as writeFile4 } from "node:fs/promises";
+import { delimiter, join as join10 } from "node:path";
 import { createInterface } from "node:readline";
+
+// src/runner/checks.ts
+import { spawn } from "node:child_process";
+import { access as access6, mkdir as mkdir5, writeFile as writeFile3 } from "node:fs/promises";
+import { basename as basename2, join as join9 } from "node:path";
+init_parse();
+
+// src/runner/worktree.ts
+init_jobs();
+import { execFile as execFile2 } from "node:child_process";
+import { access as access5 } from "node:fs/promises";
+import { dirname as dirname4, join as join8 } from "node:path";
+function worktreePath(root2, id2) {
+  return join8(root2, ".worktrees", id2);
+}
+function branchName(id2) {
+  return `mdticket/${id2}`;
+}
+function git(cwd, args) {
+  return new Promise((resolve4, reject) => {
+    execFile2("git", args, { cwd }, (error62, stdout, stderr) => {
+      if (error62 === null) return resolve4(stdout.trim());
+      const reason = stderr.trim().split("\n").at(-1) || error62.message;
+      reject(new Error(`git ${args[0]} failed: ${reason}`));
+    });
+  });
+}
+async function exists2(path) {
+  return access5(path).then(
+    () => true,
+    () => false
+  );
+}
+async function ensureWorktree(root2, id2) {
+  const path = worktreePath(root2, id2);
+  await ensureIgnored(root2, ".worktrees");
+  if (await exists2(join8(path, ".git"))) return path;
+  const repo = dirname4(root2);
+  const branch = branchName(id2);
+  await git(repo, ["worktree", "prune"]);
+  const hasBranch = await git(repo, ["branch", "--list", branch]) !== "";
+  await git(repo, ["worktree", "add", ...hasBranch ? [path, branch] : ["-b", branch, path]]);
+  return path;
+}
+async function hasWorktree(root2, id2) {
+  return exists2(join8(worktreePath(root2, id2), ".git"));
+}
+async function worktreeIsDirty(root2, id2) {
+  if (!await hasWorktree(root2, id2)) return false;
+  return await git(worktreePath(root2, id2), ["status", "--porcelain"]) !== "";
+}
+async function removeWorktree(root2, id2, force = false) {
+  if (!await hasWorktree(root2, id2)) return;
+  const path = worktreePath(root2, id2);
+  await git(dirname4(root2), ["worktree", "remove", ...force ? ["--force"] : [], path]);
+}
+async function removeCleanWorktree(root2, id2) {
+  if (await worktreeIsDirty(root2, id2)) return;
+  await removeWorktree(root2, id2);
+}
+
+// src/runner/checks.ts
+var NOTE_LIMIT = 200;
+var KILL_GRACE_MS = 5e3;
+var OUTPUT_LIMIT = 1e6;
+var TAIL_LINES = 80;
+function checksLogPath(root2, id2) {
+  return join9(root2, ".jobs", `${id2}.checks.log`);
+}
+function checksScript(root2) {
+  return join9(basename2(root2), CHECKS);
+}
+function collector(limit) {
+  const chunks = [];
+  let size = 0;
+  let dropped = false;
+  return {
+    add(chunk) {
+      chunks.push(chunk);
+      size += chunk.length;
+      while (size > limit && chunks.length > 1) {
+        const oldest = chunks.shift();
+        size -= oldest === void 0 ? 0 : oldest.length;
+        dropped = true;
+      }
+    },
+    text() {
+      return `${dropped ? "[earlier output dropped]\n" : ""}${chunks.join("")}`;
+    }
+  };
+}
+function note(reason, first) {
+  const text2 = first === void 0 ? reason : `${reason}: ${first}`;
+  return text2.length > NOTE_LIMIT ? `${text2.slice(0, NOTE_LIMIT - 1)}\u2026` : text2;
+}
+function firstLine(chunk) {
+  return chunk.split(/\r?\n/).map((line) => line.trim()).find((line) => line !== "");
+}
+async function exists3(path) {
+  return access6(path).then(
+    () => true,
+    () => false
+  );
+}
+async function syncWithBase(worktree, base, add) {
+  add(`$ git fetch origin ${base}
+`);
+  add(`${await git(worktree, ["fetch", "origin", base])}
+`);
+  add(`$ git merge --no-edit origin/${base}
+`);
+  try {
+    add(`${await git(worktree, ["merge", "--no-edit", `origin/${base}`])}
+`);
+    return void 0;
+  } catch (error62) {
+    const conflicting = await git(worktree, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "");
+    const files = conflicting.split("\n").filter((line) => line !== "");
+    add(`${error62 instanceof Error ? error62.message : String(error62)}
+`);
+    if (files.length === 0) throw error62;
+    await git(worktree, ["merge", "--abort"]);
+    add(`conflicting files: ${files.join(", ")}
+`);
+    return files;
+  }
+}
+function runScript(request, worktree, script, add) {
+  const { id: id2, base, timeoutMinutes, env = process.env } = request;
+  const child = spawn("sh", [script], {
+    cwd: worktree,
+    env: { ...env, MDTICKET_TICKET: id2, MDTICKET_BASE: base },
+    detached: true,
+    stdio: ["ignore", "pipe", "pipe"]
+  });
+  child.stdout.setEncoding("utf8").on("data", add);
+  child.stderr.setEncoding("utf8").on("data", add);
+  return new Promise((resolve4) => {
+    let timedOut = false;
+    let grace;
+    const signalGroup2 = (signal) => {
+      if (child.pid === void 0) return;
+      try {
+        process.kill(-child.pid, signal);
+      } catch (error62) {
+        if (!isErrnoCode(error62, "ESRCH")) throw error62;
+      }
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      signalGroup2("SIGTERM");
+      grace = setTimeout(() => signalGroup2("SIGKILL"), KILL_GRACE_MS);
+    }, timeoutMinutes * 6e4);
+    const done = (exit) => {
+      clearTimeout(timer);
+      clearTimeout(grace);
+      resolve4(exit);
+    };
+    child.once("error", (error62) => {
+      add(`${error62.message}
+`);
+      done({ code: null, timedOut });
+    });
+    child.once("close", (code) => done({ code, timedOut }));
+  });
+}
+async function runChecks(request) {
+  const { root: root2, id: id2, base, timeoutMinutes } = request;
+  const worktree = worktreePath(root2, id2);
+  const script = checksScript(root2);
+  const output2 = collector(OUTPUT_LIMIT);
+  output2.add(`# ${(/* @__PURE__ */ new Date()).toISOString()} ${id2} checks against origin/${base}
+`);
+  const log = checksLogPath(root2, id2);
+  const save = async () => {
+    await mkdir5(join9(root2, ".jobs"), { recursive: true });
+    await writeFile3(log, output2.text());
+  };
+  const conflicts = await syncWithBase(worktree, base, output2.add).catch(async (error62) => {
+    await save();
+    throw error62;
+  });
+  if (conflicts !== void 0) {
+    await save();
+    return { kind: "failed", note: `origin/${base} does not merge cleanly: ${conflicts.join(", ")}` };
+  }
+  if (!await exists3(join9(worktree, script))) {
+    await save();
+    return { kind: "missing", note: `no ${script} in the worktree, so no checks ran` };
+  }
+  output2.add(`$ sh ${script}
+`);
+  let said;
+  const exit = await runScript(request, worktree, script, (chunk) => {
+    output2.add(chunk);
+    said ??= firstLine(chunk);
+  });
+  const reason = exit.timedOut ? `${script} timed out after ${timeoutMinutes} minutes` : `${script} failed (exit ${exit.code ?? "unknown"})`;
+  output2.add(`# ${exit.timedOut || exit.code !== 0 ? reason : `${script} passed`}
+`);
+  await save();
+  if (exit.timedOut) return { kind: "failed", note: reason };
+  return exit.code === 0 ? { kind: "success" } : { kind: "failed", note: note(reason, said) };
+}
+function tail(text2, lines2 = TAIL_LINES) {
+  return text2.split("\n").filter((line) => line !== "").slice(-lines2).join("\n");
+}
 
 // src/runner/claude.ts
 init_parse();
@@ -46760,7 +47029,7 @@ var MCP_TOOLS = [
   "finish",
   "move_ticket"
 ].map((name) => `mcp__plugin_mdticket_mdticket__${name}`);
-var NOTE_LIMIT = 200;
+var NOTE_LIMIT2 = 200;
 var RISK_RUBRIC = [
   "| Risk | Meaning |",
   "| --- | --- |",
@@ -46787,11 +47056,12 @@ ${reviews.map(({ name, instructions }) => `   - ${name}${instructions === void 0
 
    When any review fails: mdticket event ${id2} round_started, fix what it found, commit again, and rerun every review. Stop after ${rounds} and finish failed.`;
 }
-function startPrompt({ command, id: id2, ticketFile, context, rate, reviews, maxRounds, delivers }) {
+function startPrompt({ command, id: id2, ticketFile, checksScript: checksScript2, context, rate, reviews, maxRounds, delivers }) {
   const steps = [
     ...rate ? [rateStep(id2)] : [],
     "Do the work the ticket asks for, then commit it in your worktree with git add and git commit.",
     ...reviews.length === 0 ? [] : [reviewStep(id2, reviews, maxRounds)],
+    `Run \`sh ${checksScript2}\` from your worktree root, if that file exists, and fix and commit until it exits 0. The runner runs it again before it opens the pull request: a failure there comes back to you and spends a round.`,
     `Finish with \`mdticket finish ${id2} success\`.${delivers ? " The runner then pushes your branch and opens the pull request; low and medium risk it also squash-merges." : " The ticket moves to the next column."}`
   ];
   return `${command} ${id2}
@@ -46815,8 +47085,25 @@ Context for this column: ${context}
 function isSegmentStart(event) {
   return event.type === "run_started" || event.type === "run_resumed";
 }
-function resumePrompt(id2, events) {
+function checksPrompt(id2, note2, log) {
+  return [
+    `The checks gate failed for ${id2}, so no pull request was opened and your work is not merged.`,
+    `The runner merged the base branch into your worktree and ran the project's checks script there${note2 === void 0 ? "" : `: ${note2}`}`,
+    ...log === void 0 || log.tail === "" ? [] : [`Last lines of ${log.path}:
+
+\`\`\`
+${log.tail}
+\`\`\``],
+    `Fix it in your worktree, commit, and run \`mdticket finish ${id2} success\` again. Run the checks script yourself until it exits 0 before you finish; the runner runs it again as the gate.`
+  ].join("\n\n");
+}
+function resumePrompt(id2, events, log) {
   const segment = events.findLastIndex(isSegmentStart);
+  const checks = events.findLastIndex((event) => event.type === "checks" && event.status === "failed");
+  if (checks > segment) {
+    const event = events[checks];
+    return checksPrompt(id2, event?.type === "checks" ? event.note : void 0, log);
+  }
   const flag = events.findLastIndex((event) => event.type === "flagged");
   if (flag < segment) return `The MDTicket runner restarted while you were working on ${id2}. Continue where you left off.`;
   const notes = events.slice(flag + 1).flatMap((event) => event.type === "note" ? [`- ${event.text}`] : []);
@@ -46846,7 +47133,7 @@ function claudeArgs({ prompt, session, settings, permissionMode, allowedTools })
 }
 function oneLine(text2) {
   const line = text2.split(/\r?\n/).find((l) => l.trim() !== "")?.trim() ?? "";
-  return line.length > NOTE_LIMIT ? `${line.slice(0, NOTE_LIMIT - 1)}\u2026` : line;
+  return line.length > NOTE_LIMIT2 ? `${line.slice(0, NOTE_LIMIT2 - 1)}\u2026` : line;
 }
 function sum(record4, keys) {
   const values = keys.map((key) => record4[key]).filter(isFiniteNumber);
@@ -46922,62 +47209,6 @@ init_jobs();
 init_parse();
 import { execFile as execFile3 } from "node:child_process";
 import { dirname as dirname5 } from "node:path";
-
-// src/runner/worktree.ts
-init_jobs();
-import { execFile as execFile2 } from "node:child_process";
-import { access as access4 } from "node:fs/promises";
-import { dirname as dirname4, join as join8 } from "node:path";
-function worktreePath(root2, id2) {
-  return join8(root2, ".worktrees", id2);
-}
-function branchName(id2) {
-  return `mdticket/${id2}`;
-}
-function git(cwd, args) {
-  return new Promise((resolve4, reject) => {
-    execFile2("git", args, { cwd }, (error62, stdout, stderr) => {
-      if (error62 === null) return resolve4(stdout.trim());
-      const reason = stderr.trim().split("\n").at(-1) || error62.message;
-      reject(new Error(`git ${args[0]} failed: ${reason}`));
-    });
-  });
-}
-async function exists2(path) {
-  return access4(path).then(
-    () => true,
-    () => false
-  );
-}
-async function ensureWorktree(root2, id2) {
-  const path = worktreePath(root2, id2);
-  await ensureIgnored(root2, ".worktrees");
-  if (await exists2(join8(path, ".git"))) return path;
-  const repo = dirname4(root2);
-  const branch = branchName(id2);
-  await git(repo, ["worktree", "prune"]);
-  const hasBranch = await git(repo, ["branch", "--list", branch]) !== "";
-  await git(repo, ["worktree", "add", ...hasBranch ? [path, branch] : ["-b", branch, path]]);
-  return path;
-}
-async function hasWorktree(root2, id2) {
-  return exists2(join8(worktreePath(root2, id2), ".git"));
-}
-async function worktreeIsDirty(root2, id2) {
-  if (!await hasWorktree(root2, id2)) return false;
-  return await git(worktreePath(root2, id2), ["status", "--porcelain"]) !== "";
-}
-async function removeWorktree(root2, id2, force = false) {
-  if (!await hasWorktree(root2, id2)) return;
-  const path = worktreePath(root2, id2);
-  await git(dirname4(root2), ["worktree", "remove", ...force ? ["--force"] : [], path]);
-}
-async function removeCleanWorktree(root2, id2) {
-  if (await worktreeIsDirty(root2, id2)) return;
-  await removeWorktree(root2, id2);
-}
-
-// src/runner/deliver.ts
 var MERGED_LEVELS = ["low", "medium"];
 var PR_URL = /\/pull\/(\d+)(?:[/?#]|$)/;
 function message(error62) {
@@ -47006,7 +47237,7 @@ function pullRequestBody(ticket) {
     ...reviews.length === 0 ? [] : [
       "",
       `Reviews, round ${job.round}:`,
-      ...reviews.map(({ name, status, note }) => `- ${name}: ${status}${note === void 0 ? "" : ` (${note})`}`)
+      ...reviews.map(({ name, status, note: note2 }) => `- ${name}: ${status}${note2 === void 0 ? "" : ` (${note2})`}`)
     ],
     "",
     "Opened by the MDTicket runner."
@@ -47028,13 +47259,25 @@ async function existingPullRequest(delivery, repo, branch) {
   const url2 = isRecord(parsed) && isNonEmptyString(parsed["url"]) ? parsed["url"] : "";
   return pullRequestFrom(url2);
 }
-async function openPullRequest(delivery, ticket) {
+async function baseBranch(delivery, repo) {
+  const shown = await gh(delivery, repo, ["repo", "view", "--json", "defaultBranchRef"]).catch(() => "");
+  let parsed;
+  try {
+    parsed = JSON.parse(shown);
+  } catch {
+    parsed = void 0;
+  }
+  const ref = isRecord(parsed) ? parsed["defaultBranchRef"] : void 0;
+  const named = isRecord(ref) && isNonEmptyString(ref["name"]) ? ref["name"] : void 0;
+  return named ?? await git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
+}
+async function openPullRequest(delivery, ticket, base) {
   const { root: root2 } = delivery;
   const { id: id2, title } = ticket.meta;
   const repo = dirname5(root2);
   const branch = branchName(id2);
-  await git(repo, ["push", "origin", `${branch}:refs/heads/${branch}`]);
-  const created = await existingPullRequest(delivery, repo, branch) ?? pullRequestFrom(await gh(delivery, repo, ["pr", "create", "--head", branch, "--title", `${id2}: ${title}`, "--body", pullRequestBody(ticket)]));
+  const create = ["pr", "create", "--base", base, "--head", branch, "--title", `${id2}: ${title}`, "--body", pullRequestBody(ticket)];
+  const created = await existingPullRequest(delivery, repo, branch) ?? pullRequestFrom(await gh(delivery, repo, create));
   if (created === void 0) throw new Error("gh pr create printed no pull request url");
   await recordEvent(root2, id2, { type: "pr_opened", url: created.url, number: created.number });
   return created;
@@ -47047,16 +47290,56 @@ async function mergePullRequest(delivery, id2, pr) {
   await gh(delivery, dirname5(root2), ["pr", "merge", String(pr.number), "--squash", "--delete-branch"]);
   await recordEvent(root2, id2, { type: "merged" });
 }
-async function handToHuman(root2, id2, note) {
-  await recordEvent(root2, id2, { type: "note", text: note });
+async function handToHuman(root2, id2, note2) {
+  await recordEvent(root2, id2, { type: "note", text: note2 });
   await moveTicket(root2, id2, NEED_HUMAN, "delivery");
+}
+async function rework({ root: root2, config: config2 }, id2, job, note2) {
+  const again = job.session !== void 0 && job.round < config2.max_rounds;
+  await recordEvent(root2, id2, again ? { type: "round_started" } : { type: "run_finished", status: "failed", note: note2 });
+}
+async function gateOnChecks(delivery, ticket, base) {
+  const { root: root2, config: config2, env } = delivery;
+  const { id: id2 } = ticket.meta;
+  const { job } = ticket;
+  const recorded = job.checksByRound.get(job.round);
+  if (recorded?.status === "success") return true;
+  if (recorded?.status === "failed") {
+    await rework(delivery, id2, job, recorded.note ?? "the checks failed");
+    return false;
+  }
+  const result = await runChecks({
+    root: root2,
+    id: id2,
+    base,
+    timeoutMinutes: config2.checks_timeout_minutes,
+    ...env === void 0 ? {} : { env }
+  });
+  if (result.kind === "missing") {
+    await recordEvent(root2, id2, { type: "note", text: `delivery: ${result.note}` });
+    return true;
+  }
+  if (result.kind === "success") {
+    await recordEvent(root2, id2, { type: "checks", status: "success" });
+    return true;
+  }
+  await recordEvent(root2, id2, { type: "checks", status: "failed", note: result.note });
+  await rework(delivery, id2, job, result.note);
+  return false;
 }
 async function deliver(delivery, ticket) {
   const { root: root2 } = delivery;
   const { id: id2 } = ticket.meta;
   const level = ticket.job.risk?.level ?? UNRATED_RISK;
   try {
-    const pr = ticket.job.pr ?? await openPullRequest(delivery, ticket);
+    const repo = dirname5(root2);
+    const base = await baseBranch(delivery, repo);
+    const branch = branchName(id2);
+    if (ticket.job.pr?.merged !== true) {
+      if (!await gateOnChecks(delivery, ticket, base)) return;
+      await git(repo, ["push", "origin", `${branch}:refs/heads/${branch}`]);
+    }
+    const pr = ticket.job.pr ?? await openPullRequest(delivery, ticket, base);
     if (!MERGED_LEVELS.includes(level)) {
       await handToHuman(root2, id2, `delivery: ${riskLine(ticket)} risk, so a human merges or closes ${pr.url}`);
       return;
@@ -47096,7 +47379,7 @@ function wantsRun(config2, ticket) {
 
 // src/runner/runner.ts
 var LOG_LINES = 200;
-var KILL_GRACE_MS = 5e3;
+var KILL_GRACE_MS2 = 5e3;
 var NESTED_SESSION_GUARD = "CLAUDECODE";
 function message2(error62) {
   return error62 instanceof Error ? error62.message : String(error62);
@@ -47108,12 +47391,16 @@ function report(error62) {
 function quote(text2) {
   return `'${text2.replaceAll("'", `'\\''`)}'`;
 }
+async function readChecksLog(root2, id2) {
+  const path = checksLogPath(root2, id2);
+  return { path, tail: tail(await readFile5(path, "utf8").catch(() => "")) };
+}
 async function writeShim(root2) {
-  const dir = join9(root2, ".jobs", "bin");
-  const path = join9(dir, "mdticket");
+  const dir = join10(root2, ".jobs", "bin");
+  const path = join10(dir, "mdticket");
   const temp = `${path}.${randomUUID2()}.tmp`;
-  await mkdir5(dir, { recursive: true });
-  await writeFile3(temp, `#!/bin/sh
+  await mkdir6(dir, { recursive: true });
+  await writeFile4(temp, `#!/bin/sh
 exec ${quote(process.execPath)} ${quote(CLI_ENTRY)} "$@"
 `, { mode: 493 });
   await rename2(temp, path);
@@ -47151,7 +47438,7 @@ function signalGroup(child, signal) {
 }
 function terminate(child, exited) {
   signalGroup(child, "SIGTERM");
-  const timer = setTimeout(() => signalGroup(child, "SIGKILL"), KILL_GRACE_MS);
+  const timer = setTimeout(() => signalGroup(child, "SIGKILL"), KILL_GRACE_MS2);
   void exited.finally(() => clearTimeout(timer));
 }
 function startRunner({ root: root2, env = process.env, onQueue }) {
@@ -47195,10 +47482,15 @@ function startRunner({ root: root2, env = process.env, onQueue }) {
     pump(board.config.max_parallel);
     for (const ticket of board.tickets) {
       const { id: id2, phase } = ticket.meta;
-      if (wantsDelivery(board.config, ticket) && !delivered.has(id2) && !slots.has(id2)) {
-        delivered.add(id2);
-        chore(id2, () => deliverRun(id2));
-      } else if (phase === DONE && !swept.has(id2)) {
+      if (wantsDelivery(board.config, ticket)) {
+        if (!delivered.has(id2) && !slots.has(id2)) {
+          delivered.add(id2);
+          chore(id2, () => deliverRun(id2));
+        }
+        continue;
+      }
+      delivered.delete(id2);
+      if (phase === DONE && !swept.has(id2)) {
         swept.add(id2);
         chore(id2, () => removeCleanWorktree(root2, id2));
       }
@@ -47219,7 +47511,7 @@ function startRunner({ root: root2, env = process.env, onQueue }) {
     const board = await loadBoard(root2);
     const ticket = board.tickets.find((t) => t.meta.id === id2);
     if (ticket === void 0 || closing || !wantsDelivery(board.config, ticket)) return;
-    await deliver({ root: root2, ghBin, env }, ticket);
+    await deliver({ root: root2, config: board.config, ghBin, env }, ticket);
   }
   function chore(id2, work) {
     if (chores.has(id2)) return;
@@ -47256,12 +47548,13 @@ function startRunner({ root: root2, env = process.env, onQueue }) {
       command: want.command,
       id: id2,
       ticketFile: ticketPath(root2, id2),
+      checksScript: checksScript(root2),
       rate: ticket.job.risk === void 0 && phase === config2.intake,
       reviews: config2.reviews,
       maxRounds: config2.max_rounds,
       delivers: phase === lastAgentColumn(config2),
       ...context === void 0 ? {} : { context }
-    }) : resumePrompt(id2, ticket.job.events);
+    }) : resumePrompt(id2, ticket.job.events, await readChecksLog(root2, id2));
     const args = claudeArgs({
       prompt,
       session: { kind: want.kind, id: session },
@@ -47285,7 +47578,7 @@ function startRunner({ root: root2, env = process.env, onQueue }) {
     try {
       await serializeGit(() => ensureWorktree(root2, id2));
       const bin = await writeShim(root2);
-      const child = spawn(claudeBin, args, {
+      const child = spawn2(claudeBin, args, {
         cwd,
         env: { ...childEnv, MDTICKET_ROOT: root2, PATH: `${bin}${delimiter}${env["PATH"] ?? ""}` },
         detached: true,
@@ -47300,7 +47593,7 @@ function startRunner({ root: root2, env = process.env, onQueue }) {
     }
     slots.set(id2, { state: "settling" });
     const header = [`# ${(/* @__PURE__ */ new Date()).toISOString()} ${want.kind} session ${session} in ${cwd}`, `# ${claudeBin} ${args.slice(2).join(" ")}`, `# ${exit.reason}`];
-    await writeFile3(join9(root2, ".jobs", `${id2}.log`), `${[...header, ...exit.log].join("\n")}
+    await writeFile4(join10(root2, ".jobs", `${id2}.log`), `${[...header, ...exit.log].join("\n")}
 `).catch(report);
     if (closing) return;
     const outcome = {
@@ -47575,11 +47868,11 @@ async function isFile(path) {
 async function serveStatic(res, dir, pathname) {
   const requested = resolve3(dir, `.${pathname}`);
   const inside = requested.startsWith(dir.endsWith(sep) ? dir : `${dir}${sep}`);
-  const file2 = inside && await isFile(requested) ? requested : extname(pathname) === "" ? join10(dir, "index.html") : void 0;
+  const file2 = inside && await isFile(requested) ? requested : extname(pathname) === "" ? join11(dir, "index.html") : void 0;
   if (file2 === void 0) throw new HttpError("not_found", `${pathname} does not exist`);
   let body;
   try {
-    body = await readFile5(file2);
+    body = await readFile6(file2);
   } catch (error62) {
     if (!isErrnoCode(error62, "ENOENT")) throw error62;
     res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
@@ -47726,7 +48019,7 @@ var commands = {
         flow: values.flow === void 0 ? { mode: "per_phase" } : { mode: "single", command: values.flow }
       });
       const { root: issues, created } = await initProject(process.cwd(), config2);
-      const configFile = join11(issues, "config.yaml");
+      const configFile = join12(issues, "config.yaml");
       if (created.includes(configFile)) return out(`initialized ${issues}`);
       if (Object.keys(values).length > 0) {
         process.stderr.write(`mdticket: kept the existing ${configFile}; init flags only apply when creating it
@@ -47741,7 +48034,8 @@ var commands = {
     async run(args) {
       if (parse3(args, {}).positionals.length > 0) throw usageError(this.usage);
       const issues = await root();
-      const problems = await validateProject(issues);
+      const { problems, notes } = await validateProject(issues);
+      for (const note2 of notes) out(`note: ${note2}`);
       if (problems.length === 0) return out(`${issues} is valid`);
       for (const problem of problems) out(problem);
       throw new MdtError("invalid_config", `${issues} has ${problems.length === 1 ? "1 problem" : `${problems.length} problems`}`);
@@ -47826,9 +48120,9 @@ var commands = {
     usage: "flag <id> <note>",
     async run(args) {
       const { positionals } = parse3(args, {});
-      const [id2, ...note] = positionals;
-      if (id2 === void 0 || note.length === 0) throw usageError(this.usage);
-      await record3(id2, { type: "flagged", note: note.join(" ") });
+      const [id2, ...note2] = positionals;
+      if (id2 === void 0 || note2.length === 0) throw usageError(this.usage);
+      await record3(id2, { type: "flagged", note: note2.join(" ") });
     }
   },
   unflag: {
