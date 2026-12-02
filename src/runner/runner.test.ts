@@ -68,7 +68,9 @@ async function harness(t: TestContext, config = CONFIG): Promise<Harness> {
     delivered: (id) =>
       until(`${id} to be delivered`, async () => {
         const at = await phase(id);
-        return (at === "need-human" || at === "done") && at;
+        if (at !== "need-human" && at !== "done") return false;
+        const last = ofType(fold(await readEvents(root, parseTicketId(id))), "moved").at(-1);
+        return last?.to === at && at;
       }),
     async post(path, json = {}) {
       const response = await fetch(`${server.url}${path}`, {
