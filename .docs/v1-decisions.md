@@ -1,6 +1,6 @@
 # V1 decisions
 
-Scope source: [initial-idea.md](initial-idea.md). This file records what was settled before development.
+This file records what was settled before and during development.
 
 ## Release plan
 
