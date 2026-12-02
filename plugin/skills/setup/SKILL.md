@@ -20,7 +20,7 @@ If `.issues/config.yaml` exists, the project is already set up. Tell the user, r
 ## 3. Gather evidence
 
 - Skills and slash commands: this session's skill list, `.claude/skills/*/SKILL.md`, `.claude/commands/*.md` and `~/.claude/skills/*/SKILL.md`. Sort them into **flow** skills, which take a task from plan to finished change (for example `/poteto-mode` or `/factory`), and **phase** skills, which do one step (plan, implement, review, QA, docs, release).
-- `CLAUDE.md` or `AGENTS.md`, and the project's scripts (`package.json`, `Makefile`, `justfile`, `pyproject.toml`): how it tests, lints and builds. These commands become `allowed_tools`.
+- `CLAUDE.md` or `AGENTS.md`, and the project's scripts (`package.json`, `Makefile`, `justfile`, `pyproject.toml`): how it tests, lints and builds. These commands become `allowed_tools` and the checks script in step 7.
 
 ## 4. Draft
 
@@ -67,7 +67,8 @@ reviews:                        # every run passes these before it finishes; def
   - name: code
   - name: security
     instructions: Look for auth, data and injection holes
-max_rounds: 3                   # rounds of fixing after failed reviews; default 3
+max_rounds: 3                   # rounds of fixing after failed reviews or checks; default 3
+checks_timeout_minutes: 15      # how long .issues/checks.sh may run; default 15
 model: sonnet                   # optional default for every run
 effort: medium                  # optional default
 max_budget_usd: 10              # optional default cap per run, in USD
@@ -77,20 +78,36 @@ allowed_tools:                  # extra tool rules for headless runs
   - Bash(npm test:*)
 ```
 
-Run `mdticket init` with no flags. It validates the config and creates `tickets/`, `TEMPLATE.md` and the `.gitignore` entries, keeping any file that exists. Then run `mdticket validate`. This step is done when it prints `<path> is valid`; until then, fix `config.yaml` and rerun both.
+Run `mdticket init` with no flags. It validates the config and creates `tickets/`, `TEMPLATE.md`, a starter `checks.sh` and the `.gitignore` entries, keeping any file that exists. Then run `mdticket validate`. This step is done when it prints `<path> is valid`; until then, fix `config.yaml` and rerun both.
 
-## 7. Offer to tune the template
+## 7. Fill in the checks script
+
+`.issues/checks.sh` is the gate: nothing merges and no pull request opens until it exits 0. The runner runs it with `sh .issues/checks.sh` from the root of the ticket's worktree, after merging the base branch in, with `MDTICKET_TICKET` and `MDTICKET_BASE` in the environment. A failure sends the ticket back to its agent with the output and spends one of its `max_rounds`.
+
+`mdticket init` writes a commented starter that passes. Replace its body with this project's real commands, from the evidence in step 3, newest first in the order a human would run them: install, lint, typecheck, test, build. Start the body with `set -e` so the first failure stops it. Keep it quick enough to finish inside `checks_timeout_minutes`, and leave out anything that needs a secret, a network service or a human.
+
+```sh
+#!/bin/sh
+set -e
+npm run lint
+npm run typecheck
+npm test
+```
+
+Then show the user the file you wrote and say three things: it is the gate for every ticket, it is theirs to edit at any time, and nothing merges while it fails. If the project has no checks worth running, say so and leave the starter as it is: tickets then deliver with a note that nothing gated them.
+
+## 8. Offer to tune the template
 
 `.issues/TEMPLATE.md` shapes every new ticket: YAML frontmatter, then `##` sections that agents fill one at a time. Offer to adapt the sections to this project, for example acceptance criteria that name its test commands. Keep the frontmatter keys. Run `mdticket validate` after any edit.
 
-## 8. Check delivery
+## 9. Check delivery
 
-A finished run becomes a pull request: the runner pushes `mdticket/<ID>`, opens the pull request with `gh`, and squash-merges it into `done` when the agent rated the ticket `low` or `medium` risk. `high`, `extreme` and unrated tickets go to `need-human` with the pull request left open.
+A finished run becomes a pull request once the checks pass: the runner pushes `mdticket/<ID>`, opens the pull request with `gh`, and squash-merges it into `done` when the agent rated the ticket `low` or `medium` risk. `high`, `extreme` and unrated tickets go to `need-human` with the pull request left open.
 
 So delivery needs a GitHub remote and a signed-in `gh`. Check both: `git remote -v` should show a GitHub `origin`, and `gh auth status` should report a logged-in account. If either is missing, say so now and tell the user to add the remote or run `gh auth login`; without them every finished ticket lands in `need-human` with a note saying why, and no work is lost.
 
-## 9. Hand off
+## 10. Hand off
 
 Explain permissions in one short paragraph: headless runs cannot ask for approval. `permission_mode: acceptEdits` lets agents edit files, and every other tool they need goes in `allowed_tools` as a rule like `Bash(npm test:*)`. The runner already allows the `mdticket` CLI and its MCP tools, and `git add` and `git commit` inside the ticket's worktree. Agents never push. Keep `acceptEdits` unless the user names another mode.
 
-Then suggest committing `.issues/` (run state in `.issues/.jobs/` and the worktrees stay out of git) and starting the board with `/mdticket:board`.
+Then suggest committing `.issues/` (run state in `.issues/.jobs/` and the worktrees stay out of git) and starting the board with `/mdticket:board`. Say that `checks.sh` has to be committed: the gate runs the copy in the ticket's own worktree, so an uncommitted script never runs.
