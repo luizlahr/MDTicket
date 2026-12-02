@@ -113,7 +113,8 @@ const commands: Record<string, Command> = {
     async run(args) {
       if (parse(args, {}).positionals.length > 0) throw usageError(this.usage);
       const issues = await root();
-      const problems = await validateProject(issues);
+      const { problems, notes } = await validateProject(issues);
+      for (const note of notes) out(`note: ${note}`);
       if (problems.length === 0) return out(`${issues} is valid`);
       for (const problem of problems) out(problem);
       throw new MdtError("invalid_config", `${issues} has ${problems.length === 1 ? "1 problem" : `${problems.length} problems`}`);

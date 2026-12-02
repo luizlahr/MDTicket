@@ -3,6 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CONFIG, TEMPLATE, tempProject } from "../test/project.ts";
+import { CHECKS_SCRIPT, checksPath } from "./init.ts";
 import { createTicket, parseTicketId } from "./ticket.ts";
 import { validateProject } from "./validate.ts";
 
@@ -11,7 +12,19 @@ test("a project whose config, template and tickets all load has no problems", as
   await createTicket(root, { title: "First" });
   await createTicket(root, { title: "Second", depends_on: [parseTicketId("MDT-1")] });
 
-  assert.deepEqual(await validateProject(root), []);
+  await writeFile(checksPath(root), CHECKS_SCRIPT);
+
+  assert.deepEqual(await validateProject(root), { problems: [], notes: [] });
+});
+
+test("a project with no checks script is valid, with a note that nothing gates its pull requests", async () => {
+  const { root } = await tempProject();
+
+  const { problems, notes } = await validateProject(root);
+
+  assert.deepEqual(problems, []);
+  assert.equal(notes.length, 1, notes.join("\n"));
+  assert.match(notes[0] ?? "", /^no checks\.sh: finished tickets become pull requests without running any checks/);
 });
 
 test("validate reports a broken template, unreadable tickets, unknown phases and missing references", async () => {
@@ -23,7 +36,7 @@ test("validate reports a broken template, unreadable tickets, unknown phases and
   await writeFile(join(root, "tickets", "MDT-3.md"), "---\nid: MDT-3\n---\nno title\n");
   await writeFile(join(root, "TEMPLATE.md"), TEMPLATE.replace("kind: task", "kind: epic"));
 
-  const problems = await validateProject(root);
+  const { problems } = await validateProject(root);
 
   assert.equal(problems.length, 4, problems.join("\n"));
   assert.match(problems[0] ?? "", /TEMPLATE\.md: kind must be/);
@@ -38,7 +51,7 @@ test("validate reports an invalid config and still checks every ticket", async (
   await writeFile(join(root, "config.yaml"), CONFIG.replace("intake: todo", "intake: doing"));
   await writeFile(join(root, "tickets", "MDT-2.md"), "not a ticket\n");
 
-  const problems = await validateProject(root);
+  const { problems } = await validateProject(root);
 
   assert.equal(problems.length, 2, problems.join("\n"));
   assert.match(problems[0] ?? "", /invalid config: intake "doing" is not one of the columns/);

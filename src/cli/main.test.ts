@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -109,12 +109,15 @@ test("init completes a hand-written config and validate reports what is wrong", 
 
   await mkdir(join(cwd, ".issues"));
   await writeFile(join(cwd, ".issues", "config.yaml"), CONFIG);
-  assert.match(await ok(cwd, "init"), /config\.yaml is valid; created tickets, TEMPLATE\.md$/);
+  assert.match(await ok(cwd, "init"), /config\.yaml is valid; created tickets, TEMPLATE\.md, checks\.sh$/);
   assert.match(await ok(cwd, "init"), /config\.yaml is valid; every other file is in place$/);
   const flagged = await cli(cwd, "init", "--prefix", "OTHER");
   assert.equal(flagged.code, 0);
   assert.match(flagged.stderr, /kept the existing .*config\.yaml; init flags only apply when creating it/);
   assert.match(await ok(cwd, "validate"), /\.issues is valid$/);
+  await rm(join(cwd, ".issues", "checks.sh"));
+  assert.match(await ok(cwd, "validate"), /^note: no checks\.sh: finished tickets become pull requests without running any checks/);
+  assert.match(await ok(cwd, "init"), /created checks\.sh$/);
   assert.equal(await ok(cwd, "new", "First"), "MDT-1");
 
   await writeFile(join(cwd, ".issues", "config.yaml"), CONFIG.replace("intake: todo", "intake: doing"));

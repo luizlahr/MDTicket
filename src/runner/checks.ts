@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { CHECKS } from "../core/init.ts";
 import { isErrnoCode } from "../core/parse.ts";
 import type { IssuesRoot, TicketId } from "../core/types.ts";
 import { git, worktreePath } from "./worktree.ts";
 
-const SCRIPT = "checks.sh";
 const NOTE_LIMIT = 200;
 const KILL_GRACE_MS = 5_000;
 const OUTPUT_LIMIT = 1_000_000;
@@ -18,7 +18,7 @@ export function checksLogPath(root: IssuesRoot, id: TicketId): string {
 
 /** The script `sh` runs, as a path relative to the worktree root. */
 export function checksScript(root: IssuesRoot): string {
-  return join(basename(root), SCRIPT);
+  return join(basename(root), CHECKS);
 }
 
 export interface ChecksRequest {

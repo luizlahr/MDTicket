@@ -57,6 +57,40 @@ closed:
 <anything worth keeping for history or the next phase>
 `;
 
+/** The project's own checks script, beside config.yaml. */
+export const CHECKS = "checks.sh";
+
+export function checksPath(root: IssuesRoot): string {
+  return join(root, CHECKS);
+}
+
+/** What `mdticket init` leaves for the user to fill in. It must pass, so a fresh project delivers. */
+export const CHECKS_SCRIPT = `#!/bin/sh
+# The MDTicket runner runs this script before it opens a pull request for a
+# finished ticket, with \`sh .issues/${CHECKS}\` from the root of the ticket's
+# worktree, after merging in the branch the pull request targets.
+#
+# Exit 0 and the ticket is delivered. Any other exit, or no exit within
+# checks_timeout_minutes, sends the ticket back to its agent with the output and
+# costs it a round; nothing is pushed until this passes.
+#
+# This file is yours to edit: put in the commands you would want run before a
+# change of yours merges, such as lint, typecheck, tests and build. Two
+# variables are set: MDTICKET_TICKET (the ticket id) and MDTICKET_BASE (the base
+# branch). The full output is kept in .issues/.jobs/\$MDTICKET_TICKET.checks.log.
+#
+# Uncomment and adapt, or write your own:
+#
+# set -e
+# npm ci
+# npm run lint
+# npm run typecheck
+# npm test
+# npm run build
+
+echo "No checks yet: edit .issues/${CHECKS} to add this project's own."
+`;
+
 async function writeNew(path: string, text: string): Promise<boolean> {
   try {
     await writeFile(path, text, { flag: "wx" });
@@ -84,6 +118,8 @@ export async function initProject(dir: string, config?: Config): Promise<{ root:
   if ((await mkdir(tickets, { recursive: true })) !== undefined) created.push(tickets);
   const template = join(root, "TEMPLATE.md");
   if (await writeNew(template, TEMPLATE)) created.push(template);
+  const checks = checksPath(root);
+  if (await writeNew(checks, CHECKS_SCRIPT)) created.push(checks);
   await ensureIgnored(root, ".jobs");
   await ensureIgnored(root, ".worktrees");
   return { root, created };
