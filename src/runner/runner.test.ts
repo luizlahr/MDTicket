@@ -15,7 +15,7 @@ import { startServer, type RunningServer } from "../server/server.ts";
 import { MCP_TOOLS } from "./claude.ts";
 import { ensureWorktree, hasWorktree, worktreePath } from "./worktree.ts";
 import type { FakeCall, FakeStep } from "../test/fake-claude.ts";
-import { addOrigin, CONFIG, gitProject, tempProject } from "../test/project.ts";
+import { addOrigin, CONFIG, gitCommit, gitProject, tempProject } from "../test/project.ts";
 
 const FAKE = fileURLToPath(new URL("../test/fake-claude.ts", import.meta.url));
 const FAKE_GH = fileURLToPath(new URL("../test/fake-gh.ts", import.meta.url));
@@ -26,6 +26,9 @@ const git = promisify(execFile);
 
 interface Harness {
   readonly root: IssuesRoot;
+  readonly dir: string;
+  /** Commits a `.issues/checks.sh` on the project's branch, so every ticket worktree carries it. */
+  checks(body: string): Promise<void>;
   post(path: string, json?: unknown): Promise<number>;
   steps(id: string, steps: readonly FakeStep[]): Promise<void>;
   release(name: string): Promise<void>;
@@ -54,7 +57,12 @@ async function harness(t: TestContext, config = CONFIG): Promise<Harness> {
   const phase = async (id: string): Promise<string> => (await readTicket(root, parseTicketId(id))).meta.phase;
   return {
     root,
+    dir,
     phase,
+    async checks(body) {
+      await writeFile(join(dir, ".issues", "checks.sh"), body);
+      await gitCommit(dir, [join(".issues", "checks.sh")], "add the checks script");
+    },
     board: async () => (await (await fetch(`${server.url}/api/board`)).json()) as BoardDto,
     stream: () => firstFrame(server.url),
     delivered: (id) =>
@@ -513,4 +521,39 @@ test("a run that cannot start fails once with the reason instead of retrying", a
   assert.match(ofType(noRepo, "run_finished")[0]?.note ?? "", /^git worktree failed: /);
   assert.equal(ofType(await h.job("MDT-1"), "run_started").length, 1);
   assert.equal(ofType(fold(await readEvents(root, MDT1)), "run_started").length, 1);
+});
+
+test("checks that fail send the ticket back to the same session, and the next pass delivers it", async (t) => {
+  const h = await harness(t);
+  await createTicket(h.root, { title: "Rate limit" });
+  const runs = join(h.dir, "checks-runs");
+  await h.checks(
+    `#!/bin/sh\nprintf x >> '${runs}'\n[ "$(wc -c < '${runs}' | tr -d ' ')" -gt 1 ] && exit 0\necho "2 of 128 tests fail in api/limit.test.ts" >&2\nexit 1\n`,
+  );
+  await h.steps("MDT-1", [{ rate: "low", finish: "success" }, { note: "fixed the 429 test", finish: "success" }]);
+
+  await h.post("/api/tickets/MDT-1/move", { phase: "todo" });
+  assert.equal(await h.delivered("MDT-1"), "done");
+
+  const job = await h.job("MDT-1");
+  assert.equal(job.round, 2);
+  assert.deepEqual(job.checksByRound, new Map([
+    [1, { status: "failed", note: ".issues/checks.sh failed (exit 1): 2 of 128 tests fail in api/limit.test.ts" }],
+    [2, { status: "success" }],
+  ]));
+  assert.deepEqual(
+    job.events.map((event) => event.type),
+    ["moved", "run_started", "rated", "run_finished", "usage", "checks", "round_started", "run_resumed", "note", "run_finished", "usage", "checks", "pr_opened", "merged", "moved"],
+  );
+  const session = ofType(job, "run_started")[0]?.session;
+  const [first, second] = await h.calls();
+  assert.equal(flag(first?.args ?? [], "--session-id"), session);
+  assert.equal(flag(second?.args ?? [], "--resume"), session, "the same agent fixes its own work");
+  assert.ok((flag(first?.args ?? [], "-p") ?? "").includes("Run `sh .issues/checks.sh` from your worktree root"));
+  const rework = flag(second?.args ?? [], "-p") ?? "";
+  assert.match(rework, /^The checks gate failed for MDT-1, so no pull request was opened/);
+  assert.ok(rework.includes("2 of 128 tests fail in api/limit.test.ts"), "the prompt carries the output");
+  assert.ok(rework.includes(join(h.root, ".jobs", "MDT-1.checks.log")), "and the log path");
+  assert.equal((await h.calls()).length, 2);
+  assert.equal(await hasWorktree(h.root, MDT1), false);
 });
