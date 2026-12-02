@@ -371,3 +371,22 @@ test("a delivery that died between the failed checks and the new round still han
   assert.deepEqual(commands(await h.gh()), ["repo view"]);
   assert.equal(job.events.filter((event) => event.type === "checks").length, 1, "the checks are not rerun to decide the rework");
 });
+
+test("a failed check with no session to resume ends the run instead of waiting for an agent", async () => {
+  const h = await harness();
+  const { meta } = await createTicket(h.root, { title: "Finished by hand" });
+  await moveTicket(h.root, meta.id, "todo");
+  const worktree = await ensureWorktree(h.root, meta.id);
+  await writeFile(join(worktree, "by-hand.ts"), "export const x = 1;\n");
+  await gitCommit(worktree, ["by-hand.ts"], "work by hand");
+  await appendEvent(h.root, meta.id, { type: "run_started", flow: "/poteto-mode" });
+  await appendEvent(h.root, meta.id, { type: "run_finished", status: "success" });
+  await h.checks("#!/bin/sh\nexit 1\n");
+
+  await h.run();
+
+  const job = await h.job();
+  assert.equal(job.status, "failed", "nothing could resume it, so it does not sit in working");
+  assert.equal(job.round, 1);
+  assert.equal(await h.phase(), "todo");
+});

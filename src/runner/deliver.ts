@@ -4,7 +4,7 @@ import { moveTicket, recordEvent } from "../core/board.ts";
 import { DONE, NEED_HUMAN } from "../core/config.ts";
 import { UNRATED_RISK } from "../core/jobs.ts";
 import { isNonEmptyString, isRecord } from "../core/parse.ts";
-import type { BoardTicket, Config, IssuesRoot, PullRequest, RiskLevel, TicketId } from "../core/types.ts";
+import type { BoardTicket, Config, IssuesRoot, JobState, PullRequest, RiskLevel, TicketId } from "../core/types.ts";
 import { runChecks } from "./checks.ts";
 import { branchName, git, removeWorktree, worktreeIsDirty } from "./worktree.ts";
 
@@ -119,10 +119,13 @@ async function handToHuman(root: IssuesRoot, id: TicketId, note: string): Promis
   await moveTicket(root, id, NEED_HUMAN, "delivery");
 }
 
-/** Sends a failed check back to the agent for another round, or ends the run when the rounds are used up. */
-async function rework({ root, config }: Delivery, id: TicketId, round: number, note: string): Promise<void> {
-  if (round < config.max_rounds) await recordEvent(root, id, { type: "round_started" });
-  else await recordEvent(root, id, { type: "run_finished", status: "failed", note });
+/**
+ * Sends a failed check back to the agent for another round, which the runner resumes. Without a
+ * session to resume, or with the rounds used up, the run ends failed and the ticket stays put.
+ */
+async function rework({ root, config }: Delivery, id: TicketId, job: JobState, note: string): Promise<void> {
+  const again = job.session !== undefined && job.round < config.max_rounds;
+  await recordEvent(root, id, again ? { type: "round_started" } : { type: "run_finished", status: "failed", note });
 }
 
 /**
@@ -137,7 +140,7 @@ async function gateOnChecks(delivery: Delivery, ticket: BoardTicket, base: strin
   const recorded = job.checksByRound.get(job.round);
   if (recorded?.status === "success") return true;
   if (recorded?.status === "failed") {
-    await rework(delivery, id, job.round, recorded.note ?? "the checks failed");
+    await rework(delivery, id, job, recorded.note ?? "the checks failed");
     return false;
   }
   const result = await runChecks({
@@ -156,7 +159,7 @@ async function gateOnChecks(delivery: Delivery, ticket: BoardTicket, base: strin
     return true;
   }
   await recordEvent(root, id, { type: "checks", status: "failed", note: result.note });
-  await rework(delivery, id, job.round, result.note);
+  await rework(delivery, id, job, result.note);
   return false;
 }
 
