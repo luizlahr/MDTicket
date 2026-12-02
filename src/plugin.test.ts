@@ -67,7 +67,7 @@ test("a copy of the plugin outside the repo installs, serves the board, runs age
   assert.deepEqual(board?.queue, []);
   assert.ok(delivered?.job.activity.some((event) => event.type === "note" && event.text === "ran through the bundle"));
   assert.ok(
-    delivered?.job.activity.some((event) => event.type === "note" && event.text.startsWith("delivery: git push failed")),
+    delivered?.job.activity.some((event) => event.type === "note" && event.text.startsWith("delivery: git fetch failed")),
     "the board says why the delivery stopped",
   );
   assert.match(await readFile(join(project, ".issues", ".jobs", "bin", "mdticket"), "utf8"), new RegExp(`'${join(plugin, "dist", "mdticket.js")}'`));

@@ -9,7 +9,7 @@ import { git, worktreePath } from "./worktree.ts";
 const NOTE_LIMIT = 200;
 const KILL_GRACE_MS = 5_000;
 const OUTPUT_LIMIT = 1_000_000;
-export const TAIL_LINES = 80;
+const TAIL_LINES = 80;
 
 /** The file the full output of a ticket's checks run lands in. */
 export function checksLogPath(root: IssuesRoot, id: TicketId): string {
