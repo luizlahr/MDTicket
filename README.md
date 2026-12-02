@@ -14,6 +14,7 @@ Tickets are plain markdown files in your repo, so they diff, review and merge li
 - **Tickets as files.** Each ticket is `.issues/tickets/<ID>.md`: YAML frontmatter for the fields, markdown sections for the content. Edit them on the board or in your editor.
 - **Agents start themselves.** Moving a ticket into the intake column starts a headless Claude Code session on it. Run one flow command for the whole job (`/poteto-mode`, `/factory`, any skill), or one skill per column.
 - **Risk decides who merges.** The agent rates every ticket `low`, `medium`, `high` or `extreme` before it touches anything. After the work passes review, MDTicket opens a pull request. Low and medium risk squash-merge and land in **Done**. High and extreme go to **Need human** with the pull request open.
+- **Your checks guard every merge.** Before any pull request opens, MDTicket brings the branch up to date with your base branch and runs `.issues/checks.sh`, a script you own: lint, typecheck, tests, build. If it fails, the agent gets the error output and goes back to fix it.
 - **Reviews in rounds.** Configure the reviews every change must pass (code, security, API, your own). Each runs as an independent subagent. A failed review starts a new round: the agent fixes the finding and reviews again. The card shows each round's results as badges.
 - **Live status at a glance.** One dot per card: gray idle, blue ring queued, blinking blue working, purple waiting on you, red failed, green succeeded.
 - **Parallel, isolated runs.** Every run gets its own git worktree and branch (`mdticket/<ID>`). Unblocked tickets run side by side up to `max_parallel`. The rest queue in order.
@@ -30,7 +31,7 @@ Tickets are plain markdown files in your repo, so they diff, review and merge li
 
 - [Claude Code](https://claude.com/claude-code), signed in (`claude auth login`)
 - Node.js 24 or later. MDTicket finds it on your PATH or in nvm, volta, fnm, mise, asdf or Homebrew.
-- A git repository. To deliver pull requests: a GitHub remote named `origin` and the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`).
+- A git repository with a commit identity (`git config user.name` and `user.email`), since syncing a ticket's branch with the base branch makes a merge commit. To deliver pull requests: a GitHub remote named `origin` and the [GitHub CLI](https://cli.github.com) signed in (`gh auth login`).
 
 ## Install
 
@@ -49,7 +50,7 @@ In your project, run:
 /mdticket:setup
 ```
 
-Setup reads your skills, slash commands and scripts, then drafts a board: a ticket prefix, your columns, the intake column and the agent flow. You confirm or change it in one round of questions. It writes `.issues/config.yaml`, creates the ticket template and checks that delivery will work.
+Setup reads your skills, slash commands and scripts, then drafts a board: a ticket prefix, your columns, the intake column and the agent flow. You confirm or change it in one round of questions. It writes `.issues/config.yaml`, creates the ticket template, writes `.issues/checks.sh` from your project's lint and test commands, and checks that delivery will work. Open `checks.sh` afterwards and make it yours: see [Checks before merge](#checks-before-merge).
 
 Then start the board:
 
@@ -64,16 +65,46 @@ It prints a URL such as `http://127.0.0.1:4317`. Create a ticket, fill in its se
 ```
 Backlog ──▶ Todo (intake) ──▶ agent: rate risk → work → commit → reviews ⟲ rounds
                                    │
-                                   ▼  pull request opened
-                     low / medium ─┴─ high / extreme
-                           │                │
-                     squash-merge      Need human  (PR stays open)
-                           │                │  you merge or close it
-                           ▼                ▼
-                          Done ◀────────────┘
+                                   ▼
+                     sync with base, run .issues/checks.sh
+                          │ fail                 │ pass
+                          ▼                      ▼  pull request opened
+              back to the agent with    low / medium ─┴─ high / extreme
+              the error output (new           │                │
+              round, same session)      squash-merge      Need human  (PR stays open)
+                                              │                │  you merge or close it
+                                              ▼                ▼
+                                             Done ◀────────────┘
 ```
 
 `Need human` and `Done` are always the last two columns. If anything in delivery fails, for example no GitHub remote, a rejected push or a merge conflict, the ticket goes to **Need human** with a note saying why. Nothing merges unless every step succeeded.
+
+## Checks before merge
+
+`.issues/checks.sh` is your merge gate. It is a plain shell script, and it belongs to you: put in it whatever must pass before code lands in your base branch.
+
+```sh
+#!/bin/sh
+# MDTicket runs this before opening a pull request for a ticket.
+# Exit 0 to pass. Any other exit sends the ticket back to its agent
+# with this script's output.
+set -e
+
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+- **Setup writes the first version** from your project's own lint, typecheck, test and build commands, and shows it to you. Edit it any time: add a linter, drop a slow suite, call `make ci`. (`mdticket init` on its own writes a starter that only prints a reminder and passes, with commented examples to uncomment.)
+- **Commit it.** The gate runs the copy in the ticket's worktree, which comes from your committed history. An edit you haven't committed doesn't run.
+- **It runs from the ticket's worktree root** with `sh .issues/checks.sh`, after the branch is merged with the latest base branch, so it tests what will actually merge. `MDTICKET_TICKET` holds the ticket id and `MDTICKET_BASE` the base branch, if your checks need them.
+- **A failure goes back to the agent.** MDTicket records a failed `checks` badge on the round, resumes the same agent session with the last 80 lines of output and the path to the full log (`.issues/.jobs/<ID>.checks.log`), and starts a new round. A merge conflict with the base branch goes back the same way, with the conflicting files listed. Nothing is pushed until the checks pass.
+- **Rounds are limited.** Check failures count toward `max_rounds`. When they run out, the ticket turns red with the last failure as its note and stays in its column for you.
+- **It times out** after `checks_timeout_minutes` (15 by default), which counts as a failure.
+- **No script, no gate.** Delete `.issues/checks.sh` and delivery skips the step, with a note on the ticket saying so. `mdticket validate` reminds you when it is missing.
+
+Agents also run the script themselves before they finish, so most failures are fixed inside the session. The runner's run is the one that decides.
 
 ### Risk levels
 
@@ -109,7 +140,8 @@ reviews:                        # every run passes these before it finishes
   - name: code
   - name: security
     instructions: Look for auth, data and injection holes
-max_rounds: 3                   # fixing rounds after failed reviews
+max_rounds: 3                   # fixing rounds after failed reviews or checks
+checks_timeout_minutes: 15      # time limit for .issues/checks.sh
 model: sonnet                   # default model for every run
 max_parallel: 2                 # concurrent runs
 permission_mode: acceptEdits    # how headless runs handle permissions
@@ -125,6 +157,7 @@ Run `mdticket validate` after editing. It lists every problem at once, including
 .issues/
   config.yaml        columns, flow, reviews, models
   TEMPLATE.md        the template for new tickets; editing it never changes existing ones
+  checks.sh          your merge gate: lint, tests, build; edit it freely
   tickets/
     MDT-11.md        one ticket: frontmatter fields and markdown sections
   .jobs/             gitignored: agent run state
@@ -146,6 +179,7 @@ Agents report through the `mdticket` MCP tools, which the runner pre-approves, o
 | `mdticket event <id> review_set '{"reviews":["code"]}'` | Start a review round |
 | `mdticket event <id> review_result '{"review":"code","status":"failed","note":"why"}'` | Record a review result |
 | `mdticket event <id> round_started` | Start a new round after failed reviews |
+| `sh .issues/checks.sh` | Run the project's checks before finishing |
 | `mdticket finish <id> success\|failed --note text` | End the run |
 
 `mdticket help` lists every command, including `new`, `list`, `show`, `move` and `serve`.

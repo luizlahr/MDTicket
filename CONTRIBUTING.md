@@ -22,7 +22,7 @@ To try changes against a real Claude Code session, you also need the `claude` CL
 | Path | What lives there |
 | --- | --- |
 | `src/core/` | The domain: config parsing, ticket files, the job event log and its fold, the board model. Pure functions where possible. |
-| `src/runner/` | Starts headless `claude -p` sessions in git worktrees, records usage, delivers pull requests. |
+| `src/runner/` | Starts headless `claude -p` sessions in git worktrees, records usage, and delivers finished tickets: syncs with the base branch, runs the project's `.issues/checks.sh`, sends failures back for rework, opens and merges pull requests (`deliver.ts`). |
 | `src/server/` | The board's HTTP server: JSON API and server-sent events. |
 | `src/mcp/` | The MCP server agents use to report progress. |
 | `src/cli/` | The `mdticket` command. |
@@ -49,6 +49,7 @@ To try changes against a real Claude Code session, you also need the `claude` CL
 - **Erasable TypeScript only.** Node strips types without transforming code, so no enums, namespaces or parameter properties. Imports use `.ts` extensions.
 - **Test behaviour.** Tests assert what a user or agent can observe: files on disk, CLI output, API responses. Runner tests use a fake `claude` (`src/test/fake-claude.ts`) and never call the real one.
 - **Commit the build.** Claude Code installs plugins by copying the git repo, so `plugin/dist` is committed. Run `npm run release` and commit `plugin/` with any change to `src/` or `web/`. `npm run check` fails when you forget.
+- **Keep the user contract documented.** Config keys, the `checks.sh` contract (how it runs, its environment, what a failure does), CLI commands and job events are things users and their agents rely on. A change to any of them updates `README.md` and `.docs/v1-decisions.md` in the same pull request.
 - **Small comments.** Code explains itself where it can. A comment says why, never what.
 
 ## Pull requests
