@@ -434,7 +434,7 @@ test("shutting down leaves a working run untouched, and the next server resumes 
   assert.equal(await h.delivered("MDT-1"), "need-human");
   assert.deepEqual(
     (await h.job("MDT-1")).events.map((e) => e.type),
-    ["moved", "run_started", "run_resumed", "run_finished", "usage", "pr_opened", "note", "moved"],
+    ["moved", "run_started", "run_resumed", "run_finished", "usage", "note", "pr_opened", "note", "moved"],
   );
   assert.equal(dirname(resumed?.cwd ?? ""), join(h.root, ".worktrees"));
 });

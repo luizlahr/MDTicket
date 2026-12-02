@@ -33,6 +33,8 @@ export interface StartPrompt {
   readonly command: string;
   readonly id: TicketId;
   readonly ticketFile: string;
+  /** The project's own checks script, as a path relative to the worktree root. */
+  readonly checksScript: string;
   readonly context?: string;
   /** The first run of a ticket rates its risk before it changes anything. */
   readonly rate: boolean;
@@ -62,11 +64,12 @@ ${reviews.map(({ name, instructions }) => `   - ${name}${instructions === undefi
    When any review fails: mdticket event ${id} round_started, fix what it found, commit again, and rerun every review. Stop after ${rounds} and finish failed.`;
 }
 
-export function startPrompt({ command, id, ticketFile, context, rate, reviews, maxRounds, delivers }: StartPrompt): string {
+export function startPrompt({ command, id, ticketFile, checksScript, context, rate, reviews, maxRounds, delivers }: StartPrompt): string {
   const steps = [
     ...(rate ? [rateStep(id)] : []),
     "Do the work the ticket asks for, then commit it in your worktree with git add and git commit.",
     ...(reviews.length === 0 ? [] : [reviewStep(id, reviews, maxRounds)]),
+    `Run \`sh ${checksScript}\` from your worktree root, if that file exists, and fix and commit until it exits 0. The runner runs it again before it opens the pull request: a failure there comes back to you and spends a round.`,
     `Finish with \`mdticket finish ${id} success\`.${
       delivers
         ? " The runner then pushes your branch and opens the pull request; low and medium risk it also squash-merges."
@@ -94,8 +97,28 @@ function isSegmentStart(event: JobEvent): boolean {
   return event.type === "run_started" || event.type === "run_resumed";
 }
 
-export function resumePrompt(id: TicketId, events: readonly JobEvent[]): string {
+/** The checks log the runner hands back to the agent after a failed gate. */
+export interface ChecksLog {
+  readonly path: string;
+  readonly tail: string;
+}
+
+function checksPrompt(id: TicketId, note: string | undefined, log: ChecksLog | undefined): string {
+  return [
+    `The checks gate failed for ${id}, so no pull request was opened and your work is not merged.`,
+    `The runner merged the base branch into your worktree and ran the project's checks script there${note === undefined ? "" : `: ${note}`}`,
+    ...(log === undefined || log.tail === "" ? [] : [`Last lines of ${log.path}:\n\n\`\`\`\n${log.tail}\n\`\`\``]),
+    `Fix it in your worktree, commit, and run \`mdticket finish ${id} success\` again. Run the checks script yourself until it exits 0 before you finish; the runner runs it again as the gate.`,
+  ].join("\n\n");
+}
+
+export function resumePrompt(id: TicketId, events: readonly JobEvent[], log?: ChecksLog): string {
   const segment = events.findLastIndex(isSegmentStart);
+  const checks = events.findLastIndex((event) => event.type === "checks" && event.status === "failed");
+  if (checks > segment) {
+    const event = events[checks];
+    return checksPrompt(id, event?.type === "checks" ? event.note : undefined, log);
+  }
   const flag = events.findLastIndex((event) => event.type === "flagged");
   if (flag < segment) return `The MDTicket runner restarted while you were working on ${id}. Continue where you left off.`;
   const notes = events.slice(flag + 1).flatMap((event) => (event.type === "note" ? [`- ${event.text}`] : []));

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
@@ -11,7 +11,8 @@ import { isErrnoCode } from "../core/parse.ts";
 import { ticketPath } from "../core/ticket.ts";
 import type { Board, BoardTicket, Config, IssuesRoot, TicketId } from "../core/types.ts";
 import { CLI_ENTRY } from "../location.ts";
-import { claudeArgs, readStreamLine, resumePrompt, settleEvents, startPrompt, type StreamFacts } from "./claude.ts";
+import { checksLogPath, checksScript, tail } from "./checks.ts";
+import { claudeArgs, readStreamLine, resumePrompt, settleEvents, startPrompt, type ChecksLog, type StreamFacts } from "./claude.ts";
 import { deliver } from "./deliver.ts";
 import { wantsDelivery, wantsRun, type Want } from "./trigger.ts";
 import { ensureWorktree, removeCleanWorktree, worktreePath } from "./worktree.ts";
@@ -61,6 +62,12 @@ function report(error: unknown): void {
 
 function quote(text: string): string {
   return `'${text.replaceAll("'", `'\\''`)}'`;
+}
+
+/** What the agent is shown of a failed checks run when it is resumed to fix it. */
+async function readChecksLog(root: IssuesRoot, id: TicketId): Promise<ChecksLog> {
+  const path = checksLogPath(root, id);
+  return { path, tail: tail(await readFile(path, "utf8").catch(() => "")) };
 }
 
 async function writeShim(root: IssuesRoot): Promise<string> {
@@ -159,10 +166,16 @@ export function startRunner({ root, env = process.env, onQueue }: RunnerOptions)
     pump(board.config.max_parallel);
     for (const ticket of board.tickets) {
       const { id, phase } = ticket.meta;
-      if (wantsDelivery(board.config, ticket) && !delivered.has(id) && !slots.has(id)) {
-        delivered.add(id);
-        chore(id, () => deliverRun(id));
-      } else if (phase === DONE && !swept.has(id)) {
+      if (wantsDelivery(board.config, ticket)) {
+        if (!delivered.has(id) && !slots.has(id)) {
+          delivered.add(id);
+          chore(id, () => deliverRun(id));
+        }
+        continue;
+      }
+      /** A delivery that sent the ticket back for another round delivers it again when that round succeeds. */
+      delivered.delete(id);
+      if (phase === DONE && !swept.has(id)) {
         swept.add(id);
         chore(id, () => removeCleanWorktree(root, id));
       }
@@ -186,7 +199,7 @@ export function startRunner({ root, env = process.env, onQueue }: RunnerOptions)
     const board = await loadBoard(root);
     const ticket = board.tickets.find((t) => t.meta.id === id);
     if (ticket === undefined || closing || !wantsDelivery(board.config, ticket)) return;
-    await deliver({ root, ghBin, env }, ticket);
+    await deliver({ root, config: board.config, ghBin, env }, ticket);
   }
 
   /** Runs one git-backed errand per ticket at a time, in line behind every other git command. */
@@ -231,13 +244,14 @@ export function startRunner({ root, env = process.env, onQueue }: RunnerOptions)
             command: want.command,
             id,
             ticketFile: ticketPath(root, id),
+            checksScript: checksScript(root),
             rate: ticket.job.risk === undefined && phase === config.intake,
             reviews: config.reviews,
             maxRounds: config.max_rounds,
             delivers: phase === lastAgentColumn(config),
             ...(context === undefined ? {} : { context }),
           })
-        : resumePrompt(id, ticket.job.events);
+        : resumePrompt(id, ticket.job.events, await readChecksLog(root, id));
     const args = claudeArgs({
       prompt,
       session: { kind: want.kind, id: session },

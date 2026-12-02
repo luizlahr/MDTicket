@@ -41,7 +41,9 @@ const prs = read<Record<string, FakeGhPr>>("gh-prs.json", {});
 const save = (): void => void writeFileSync(file("gh-prs.json"), JSON.stringify(prs));
 const out = (text: string): void => void process.stdout.write(`${text}\n`);
 
-if (command === "pr view") {
+if (command === "repo view") {
+  out(JSON.stringify({ defaultBranchRef: { name: "main" } }));
+} else if (command === "pr view") {
   const pr = prs[args[2] ?? ""];
   if (pr === undefined) {
     process.stderr.write("no pull requests found for branch\n");

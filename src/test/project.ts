@@ -59,11 +59,16 @@ export async function gitProject(config = CONFIG): Promise<{ dir: string; root: 
   return project;
 }
 
-/** Gives the project an `origin` it can really push to: a bare repository beside it. */
+/**
+ * Gives the project an `origin` it can really push to: a bare repository beside it, holding the
+ * branch the project is on, so a ticket branch has a base to fetch and merge.
+ */
 export async function addOrigin(dir: string): Promise<string> {
   const origin = `${dir}-origin.git`;
   await run("git", ["init", "-q", "--bare", origin]);
   await run("git", ["remote", "add", "origin", origin], { cwd: dir });
+  const { stdout } = await run("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: dir });
+  await run("git", ["push", "-q", "origin", `${stdout.trim()}:refs/heads/${stdout.trim()}`], { cwd: dir });
   return origin;
 }
 
